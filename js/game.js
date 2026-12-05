@@ -43,7 +43,9 @@ class GameEngine {
     this._lastSiphonNear = null;
     this._lastSiphonFull = null;
     this._lastWaterPercent = null;
-    this._hasReachedSiphon = false;
+    this.completedSteps = [false, false, false, false, false];
+    this.currentObjectiveStep = 1;
+    this._objectiveFeedbackTimer = 0;
     this._touchCleanups = [];
 
     this.ui = {
@@ -62,8 +64,9 @@ class GameEngine {
       siphonStatusPill: uiRefs.siphonStatusPill || null,
       missionChecklist: uiRefs.missionChecklist || null,
       checklistToggleBtn: uiRefs.checklistToggleBtn || null,
-      objStepReach: uiRefs.objStepReach || null,
-      objStepSiphon: uiRefs.objStepSiphon || null,
+      objectiveProgressPill: uiRefs.objectiveProgressPill || null,
+      objectiveFeedback: uiRefs.objectiveFeedback || null,
+      objectiveSteps: uiRefs.objectiveSteps || [],
       touchLeftBtn: uiRefs.touchLeftBtn || null,
       touchRightBtn: uiRefs.touchRightBtn || null,
       touchJumpBtn: uiRefs.touchJumpBtn || null,
@@ -245,12 +248,53 @@ class GameEngine {
       this.closeInstructions();
     }
 
-    if (!isTitle) {
-      this.setChecklistCollapsed(window.innerWidth <= 640);
-    }
-
     this._syncInteractionUI();
     window.requestAnimationFrame(() => this.resize());
+  }
+
+  /**
+   * Mark a 1-indexed objective step as completed, advance highlight, and display feedback.
+   * @param {number} stepNumber Step index in [1..5].
+   * @param {string} [message] Optional completion feedback banner text.
+   */
+  completeObjectiveStep(stepNumber, message) {
+    const idx = stepNumber - 1;
+    if (idx < 0 || idx >= this.completedSteps.length || this.completedSteps[idx]) {
+      return;
+    }
+
+    this.completedSteps[idx] = true;
+    const nextPendingIdx = this.completedSteps.findIndex((done) => !done);
+    this.currentObjectiveStep = nextPendingIdx === -1 ? 5 : nextPendingIdx + 1;
+
+    if (this.ui.objectiveFeedback) {
+      this.ui.objectiveFeedback.textContent = message || `✓ Step ${stepNumber} complete!`;
+      this.ui.objectiveFeedback.hidden = false;
+      this._objectiveFeedbackTimer = 2.8;
+    }
+
+    this._syncObjectiveHUD();
+  }
+
+  _syncObjectiveHUD() {
+    const steps = this.ui.objectiveSteps;
+    if (steps && steps.length) {
+      for (let i = 0; i < steps.length; i++) {
+        const el = steps[i];
+        if (!el) continue;
+        if (this.completedSteps[i]) {
+          el.dataset.state = 'done';
+        } else if (i + 1 === this.currentObjectiveStep) {
+          el.dataset.state = 'active';
+        } else {
+          el.dataset.state = 'pending';
+        }
+      }
+    }
+
+    if (this.ui.objectiveProgressPill) {
+      this.ui.objectiveProgressPill.textContent = `${this.currentObjectiveStep}/5`;
+    }
   }
 
   /**
@@ -328,15 +372,13 @@ class GameEngine {
     this._lastSiphonFull = full;
     this._lastWaterPercent = waterPct;
 
-    if (near && !this._hasReachedSiphon) {
-      this._hasReachedSiphon = true;
+    if (active || this.waterSiphon.targetFillLevel > 0) {
+      this.completeObjectiveStep(1, '✓ Step 1 complete! Fill the vessel.');
     }
-    if (this.ui.objStepReach) {
-      this.ui.objStepReach.dataset.done = String(this._hasReachedSiphon);
+    if (full) {
+      this.completeObjectiveStep(2, '✓ Step 2 complete! Vessel filled (100%).');
     }
-    if (this.ui.objStepSiphon) {
-      this.ui.objStepSiphon.dataset.done = String(full);
-    }
+    this._syncObjectiveHUD();
   }
 
   /**
@@ -600,6 +642,14 @@ class GameEngine {
 
     this.player.update(dt, platforms, this.virtualWidth, this.virtualHeight);
     this.waterSiphon.update(dt, dockAnchor, this.player);
+
+    if (this._objectiveFeedbackTimer > 0) {
+      this._objectiveFeedbackTimer = Math.max(0, this._objectiveFeedbackTimer - dt);
+      if (this._objectiveFeedbackTimer === 0 && this.ui.objectiveFeedback) {
+        this.ui.objectiveFeedback.hidden = true;
+      }
+    }
+
     this._syncInteractionUI();
   }
 
@@ -694,8 +744,15 @@ document.addEventListener('DOMContentLoaded', () => {
     siphonStatusPill: document.getElementById('siphon-status-pill'),
     missionChecklist: document.getElementById('mission-checklist'),
     checklistToggleBtn: document.getElementById('checklist-toggle-btn'),
-    objStepReach: document.getElementById('obj-step-reach'),
-    objStepSiphon: document.getElementById('obj-step-siphon'),
+    objectiveProgressPill: document.getElementById('objective-progress-pill'),
+    objectiveFeedback: document.getElementById('objective-feedback'),
+    objectiveSteps: [
+      document.getElementById('obj-step-1'),
+      document.getElementById('obj-step-2'),
+      document.getElementById('obj-step-3'),
+      document.getElementById('obj-step-4'),
+      document.getElementById('obj-step-5'),
+    ],
     touchLeftBtn: document.getElementById('touch-left-btn'),
     touchRightBtn: document.getElementById('touch-right-btn'),
     touchJumpBtn: document.getElementById('touch-jump-btn'),

@@ -210,7 +210,7 @@
             </div>
           </header>
 
-          <!-- Collapsible Pre-Encounter Objective Checklist -->
+          <!-- Compact Always-Visible 5-Step Objective HUD -->
           <aside id="mission-checklist" class="mission-checklist" data-collapsed="false" aria-label="Level objectives">
             <button
               id="checklist-toggle-btn"
@@ -220,26 +220,34 @@
               aria-controls="checklist-items"
             >
               <span class="checklist-toggle-title">&#9670; OBJECTIVES</span>
-              <span class="checklist-chevron" aria-hidden="true">&#9662;</span>
+              <span class="checklist-meta">
+                <span id="objective-progress-pill" class="objective-progress">1/5</span>
+                <span class="checklist-chevron" aria-hidden="true">&#9662;</span>
+              </span>
             </button>
-            <ul id="checklist-items" class="live-checklist">
-              <li id="obj-step-reach" data-done="false">
-                <span class="obj-check" aria-hidden="true"></span>
-                <span>Walk to the Water Siphon</span>
+            <div id="objective-feedback" class="objective-feedback" aria-live="polite" hidden></div>
+            <ol id="checklist-items" class="live-checklist">
+              <li id="obj-step-1" data-state="active">
+                <span class="obj-step-num" aria-hidden="true">1</span>
+                <span class="obj-step-text">Find and operate the water siphon.</span>
               </li>
-              <li id="obj-step-siphon" data-done="false">
-                <span class="obj-check" aria-hidden="true"></span>
-                <span>Activate siphon &amp; fill vessel (100%)</span>
+              <li id="obj-step-2" data-state="pending">
+                <span class="obj-step-num" aria-hidden="true">2</span>
+                <span class="obj-step-text">Match the vessel water levels.</span>
               </li>
-              <li class="obj-upcoming">
-                <span class="obj-check obj-check--lock" aria-hidden="true"></span>
-                <span>Match vessel levels to open gate</span>
+              <li id="obj-step-3" data-state="pending">
+                <span class="obj-step-num" aria-hidden="true">3</span>
+                <span class="obj-step-text">Open the matching gate.</span>
               </li>
-              <li class="obj-upcoming">
-                <span class="obj-check obj-check--lock" aria-hidden="true"></span>
-                <span>Link +/&minus; bridges &amp; dodge snapping cables</span>
+              <li id="obj-step-4" data-state="pending">
+                <span class="obj-step-num" aria-hidden="true">4</span>
+                <span class="obj-step-text">Pair opposite-polarity blocks to create a stable bridge.</span>
               </li>
-            </ul>
+              <li id="obj-step-5" data-state="pending">
+                <span class="obj-step-num" aria-hidden="true">5</span>
+                <span class="obj-step-text">Reach the exit.</span>
+              </li>
+            </ol>
           </aside>
 
           <div class="gameplay-status-banner">
