@@ -429,7 +429,72 @@ body {
 .hud-right-controls {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.water-meter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(123, 232, 238, 0.42);
+  background: rgba(9, 20, 36, 0.8);
+  backdrop-filter: blur(6px);
+  font-size: clamp(0.64rem, 0.95vw, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ink-primary);
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+
+.water-meter-pill[data-full="true"] {
+  border-color: rgba(230, 195, 135, 0.88);
+  box-shadow: 0 0 18px rgba(230, 195, 135, 0.36);
+}
+
+.water-meter-label {
+  color: var(--accent-cyan);
+}
+
+.water-meter-pill[data-full="true"] .water-meter-label {
+  color: var(--accent-gold);
+}
+
+.water-meter-track {
+  width: clamp(42px, 6vw, 68px);
+  height: 7px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(16, 42, 68, 0.9);
+  border: 1px solid rgba(148, 224, 238, 0.28);
+}
+
+.water-meter-fill {
+  display: block;
+  width: 0%;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #279fc9, #8ef8ff);
+  box-shadow: 0 0 10px rgba(123, 232, 238, 0.65);
+  transition: width 120ms linear;
+}
+
+.water-meter-pill[data-full="true"] .water-meter-fill {
+  background: linear-gradient(90deg, #52d8e8, #f7d894);
+}
+
+.water-meter-value {
+  min-width: 34px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #dff9fd;
+}
+
+.water-meter-pill[data-full="true"] .water-meter-value {
+  color: #ffe8aa;
 }
 
 .siphon-pill {
@@ -451,6 +516,12 @@ body {
   border-color: rgba(123, 232, 238, 0.72);
   color: var(--accent-cyan);
   box-shadow: 0 0 16px rgba(123, 232, 238, 0.28);
+}
+
+.siphon-pill[data-full="true"] {
+  border-color: rgba(230, 195, 135, 0.88);
+  color: #ffe8aa;
+  box-shadow: 0 0 16px rgba(230, 195, 135, 0.34);
 }
 
 .hud-badge {
@@ -651,9 +722,39 @@ body {
   }
 
   .hud-divider,
-  .hud-sector,
-  .siphon-pill {
+  .hud-sector {
     display: none;
+  }
+
+  .gameplay-hud {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .hud-badge {
+    padding: 5px 10px;
+    font-size: 0.64rem;
+  }
+
+  .hud-right-controls {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .water-meter-pill,
+  .siphon-pill {
+    padding: 5px 9px;
+    font-size: 0.64rem;
+  }
+
+  .water-meter-track {
+    width: 38px;
+  }
+
+  .menu-btn--compact {
+    padding: 6px 12px;
+    font-size: 0.64rem;
   }
 }
 

@@ -31,12 +31,18 @@ class GameEngine {
 
     this.scene = 'title';
     this.isInstructionsOpen = false;
+    this.sound = new SoundManager();
     this.skyEnvironment = new SkyEnvironment();
-    this.waterSiphon = new WaterSiphon();
+    this.waterSiphon = new WaterSiphon({
+      onDropletImpact: (fillLevel) => this.sound.playDroplet(fillLevel),
+      onVesselFull: () => this.sound.playVesselFull(),
+    });
     this.player = new Player();
 
     this._lastSiphonActive = null;
     this._lastSiphonNear = null;
+    this._lastSiphonFull = null;
+    this._lastWaterPercent = null;
     this._touchCleanups = [];
 
     this.ui = {
@@ -48,6 +54,9 @@ class GameEngine {
       instructionsBtn: uiRefs.instructionsBtn || null,
       closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
       returnTitleBtn: uiRefs.returnTitleBtn || null,
+      waterLevelIndicator: uiRefs.waterLevelIndicator || null,
+      waterLevelBar: uiRefs.waterLevelBar || null,
+      waterLevelValue: uiRefs.waterLevelValue || null,
       siphonStatusPill: uiRefs.siphonStatusPill || null,
       touchLeftBtn: uiRefs.touchLeftBtn || null,
       touchRightBtn: uiRefs.touchRightBtn || null,
@@ -187,7 +196,13 @@ class GameEngine {
     if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
       return;
     }
-    this.waterSiphon.tryInteract();
+    this.sound.unlock();
+    const result = this.waterSiphon.tryInteract();
+    if (result.toggled) {
+      this.sound.playSiphonToggle(result.active);
+    } else if (result.full && result.inRange) {
+      this.sound.playVesselFull();
+    }
     this._syncInteractionUI();
   }
 
@@ -233,10 +248,27 @@ class GameEngine {
   _syncInteractionUI() {
     const active = this.waterSiphon.isActive;
     const near = this.waterSiphon.isPlayerNear;
+    const full = this.waterSiphon.isFull;
+    const waterPct = this.waterSiphon.getWaterPercent();
 
-    if (this.ui.siphonStatusPill && this._lastSiphonActive !== active) {
+    if (this._lastWaterPercent !== waterPct || this._lastSiphonFull !== full) {
+      if (this.ui.waterLevelIndicator) {
+        this.ui.waterLevelIndicator.dataset.full = String(full);
+      }
+      if (this.ui.waterLevelBar) {
+        this.ui.waterLevelBar.style.width = `${waterPct}%`;
+      }
+      if (this.ui.waterLevelValue) {
+        this.ui.waterLevelValue.textContent = `${waterPct}%`;
+      }
+    }
+
+    if (this.ui.siphonStatusPill && (this._lastSiphonActive !== active || this._lastSiphonFull !== full)) {
       this.ui.siphonStatusPill.dataset.active = String(active);
-      this.ui.siphonStatusPill.textContent = active ? 'SIPHON: FLOWING' : 'SIPHON: IDLE';
+      this.ui.siphonStatusPill.dataset.full = String(full);
+      this.ui.siphonStatusPill.textContent = full
+        ? 'VESSEL FULL'
+        : (active ? 'SIPHON: FLOWING' : 'SIPHON: IDLE');
     }
 
     if (this.ui.touchInteractBtn) {
@@ -246,16 +278,23 @@ class GameEngine {
       if (this._lastSiphonActive !== active) {
         this.ui.touchInteractBtn.classList.toggle('is-active', active);
       }
+      if (this._lastSiphonFull !== full) {
+        this.ui.touchInteractBtn.dataset.full = String(full);
+        this.ui.touchInteractBtn.textContent = full ? 'FULL' : 'INTERACT';
+      }
     }
 
     this._lastSiphonActive = active;
     this._lastSiphonNear = near;
+    this._lastSiphonFull = full;
+    this._lastWaterPercent = waterPct;
   }
 
   /**
    * Transition from the title screen to the main gameplay scene.
    */
   startGame() {
+    this.sound.unlock();
     this.closeInstructions();
     this.setScene('gameplay');
   }
@@ -516,7 +555,7 @@ class GameEngine {
 
     let offsetX = (width - scaledWidth) * 0.5;
     if (this.scene === 'gameplay' && scaledWidth > width + 1) {
-      const focusX = this.player.x + 40;
+      const focusX = Math.max(245, this.player.x + 20);
       offsetX = Math.max(minOffsetX, Math.min(0, width * 0.5 - focusX * scale));
     }
     const offsetY = (height - scaledHeight) * 0.5;
@@ -583,6 +622,9 @@ document.addEventListener('DOMContentLoaded', () => {
     instructionsBtn: document.getElementById('instructions-btn'),
     closeInstructionsBtn: document.getElementById('close-instructions-btn'),
     returnTitleBtn: document.getElementById('return-title-btn'),
+    waterLevelIndicator: document.getElementById('water-level-indicator'),
+    waterLevelBar: document.getElementById('water-level-bar'),
+    waterLevelValue: document.getElementById('water-level-value'),
     siphonStatusPill: document.getElementById('siphon-status-pill'),
     touchLeftBtn: document.getElementById('touch-left-btn'),
     touchRightBtn: document.getElementById('touch-right-btn'),
@@ -595,5 +637,6 @@ document.addEventListener('DOMContentLoaded', () => {
     engine,
     player: engine.player,
     waterSiphon: engine.waterSiphon,
+    sound: engine.sound,
   };
 });

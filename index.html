@@ -6,6 +6,7 @@
   <title>HARPOON CLEPSYDRA</title>
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/skyEnvironment.js"></script>
+  <script defer src="js/soundEffects.js"></script>
   <script defer src="js/waterSiphon.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/game.js"></script>
@@ -115,6 +116,13 @@
               <span class="hud-sector">CLOUD DOCK &middot; SECTOR I</span>
             </div>
             <div class="hud-right-controls">
+              <div id="water-level-indicator" class="water-meter-pill" data-full="false" aria-live="polite">
+                <span class="water-meter-label">WATER</span>
+                <span class="water-meter-track" aria-hidden="true">
+                  <span id="water-level-bar" class="water-meter-fill"></span>
+                </span>
+                <span id="water-level-value" class="water-meter-value">0%</span>
+              </div>
               <span id="siphon-status-pill" class="siphon-pill" data-active="false">SIPHON: IDLE</span>
               <button id="return-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
                 <span class="btn-label">TITLE MENU</span>
