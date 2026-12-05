@@ -492,14 +492,42 @@ class WaterSiphon {
     this._renderPumpMechanism(ctx);
     this._renderDroplets(ctx);
 
+    // Subtle proximity highlight ring around pump when player approaches
+    if (this.isPlayerNear && !this.isMatched) {
+      const ringPulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 4.5);
+      ctx.save();
+      ctx.strokeStyle = `rgba(148, 248, 255, ${(0.35 + ringPulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.roundRect(-63, -58, 34, 54, 8);
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // VESSEL A (x = 0) and VESSEL B (x = 46)
     const inMatchZone = this.isInMatchZone();
     this._renderVesselUnit(ctx, 0, 'VESSEL A', this.fillLevel, this.isMatched || (this.isActive && inMatchZone), true);
     this._renderVesselUnit(ctx, 46, 'VESSEL B', this.targetLevelB, this.isMatched, false);
 
-    // Brass balance conduit linking VESSEL A and VESSEL B
+    // Target alignment guide bridging VESSEL B's waterline onto VESSEL A
+    const targetLineY = -7 - this.targetLevelB * 38;
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = this.isMatched || inMatchZone
+      ? 'rgba(255, 232, 152, 0.92)'
+      : 'rgba(230, 195, 135, 0.55)';
+    ctx.lineWidth = this.isMatched || inMatchZone ? 1.5 : 1.1;
+    ctx.beginPath();
+    ctx.moveTo(-13, targetLineY);
+    ctx.lineTo(32, targetLineY);
+    ctx.stroke();
+    ctx.restore();
+
+    // Brass balance conduit linking VESSEL A and VESSEL B & SIPHON label
     ctx.fillStyle = this.isMatched ? '#8ef6fc' : '#9c7844';
     ctx.fillRect(14, -14, 18, 4);
+    this._renderTagBadge(ctx, -46, 12, 'SIPHON', this.isActive ? '#a8f8fd' : '#e6d3ad');
 
     this._renderMagicParticles(ctx);
     this._renderPrompt(ctx);
@@ -852,32 +880,50 @@ class WaterSiphon {
 
     // Clear Vessel Label (VESSEL A / VESSEL B) & Percentage Pill below
     const pct = Math.round(Math.max(0, Math.min(1, level)) * 100);
-    ctx.font = '700 8.5px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    // Label tag
-    ctx.fillStyle = highlightGold ? '#ffe8aa' : '#cfeaf7';
-    ctx.fillText(label, 0, 11);
+    this._renderTagBadge(
+      ctx,
+      0,
+      12,
+      label,
+      highlightGold ? '#ffe8aa' : '#e2f4fc'
+    );
 
     // Numerical percentage pill
     const pctText = `${pct}%`;
-    ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
-    const pw = 34;
-    const ph = 15;
-    ctx.fillStyle = 'rgba(7, 18, 34, 0.9)';
+    ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const pw = 36;
+    const ph = 16;
+    ctx.fillStyle = 'rgba(5, 14, 28, 0.94)';
     ctx.strokeStyle = highlightGold
-      ? 'rgba(240, 206, 134, 0.88)'
-      : (isVesselA && this.isOvershot ? 'rgba(255, 132, 114, 0.85)' : 'rgba(128, 232, 244, 0.55)');
-    ctx.lineWidth = 1.1;
+      ? 'rgba(240, 206, 134, 0.9)'
+      : (isVesselA && this.isOvershot ? 'rgba(255, 132, 114, 0.88)' : 'rgba(128, 232, 244, 0.62)');
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(-pw * 0.5, 18, pw, ph, 999);
+    ctx.roundRect(-pw * 0.5, 21, pw, ph, 999);
     ctx.fill();
     ctx.stroke();
 
     ctx.fillStyle = highlightGold ? '#ffe8aa' : (isVesselA && this.isOvershot ? '#ffae9e' : '#aef6fc');
-    ctx.fillText(pctText, 0, 25.5);
+    ctx.fillText(pctText, 0, 29);
 
+    ctx.restore();
+  }
+
+  _renderTagBadge(ctx, x, y, text, color) {
+    ctx.save();
+    ctx.font = '700 8.5px system-ui, -apple-system, sans-serif';
+    const w = ctx.measureText(text).width + 10;
+    const h = 14;
+    ctx.fillStyle = 'rgba(5, 14, 28, 0.88)';
+    ctx.beginPath();
+    ctx.roundRect(x - w * 0.5, y - h * 0.5, w, h, 4);
+    ctx.fill();
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, x, y + 0.5);
     ctx.restore();
   }
 
@@ -912,13 +958,13 @@ class WaterSiphon {
     } else if (this.isMatched) {
       label = `MATCHED (${this.getTargetPercent()}%) · OPEN GATE`;
     } else if (this.isOvershot) {
-      label = '[E] DRAIN VESSEL A';
+      label = 'Press E to drain Vessel A';
     } else if (this.isActive && this.isInMatchZone()) {
-      label = `[E] PAUSE TO MATCH (${this.getTargetPercent()}%)!`;
+      label = `Press E now to match ${this.getTargetPercent()}%!`;
     } else {
       label = this.isActive
-        ? `[E] PAUSE AT ${this.getTargetPercent()}%`
-        : `[E] FILL VESSEL A (${this.getTargetPercent()}%)`;
+        ? `Press E to pause at ${this.getTargetPercent()}%`
+        : 'Press E to interact · Fill A';
     }
 
     ctx.save();

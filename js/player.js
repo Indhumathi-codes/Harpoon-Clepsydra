@@ -445,6 +445,16 @@ class Player {
       ctx.globalAlpha = 0.45;
     }
 
+    // Subtle skyfarer rim halo so the explorer separates crisply from dark backgrounds
+    const playerAura = ctx.createRadialGradient(0, -38, 6, 0, -38, 42);
+    playerAura.addColorStop(0, 'rgba(156, 240, 252, 0.24)');
+    playerAura.addColorStop(0.55, 'rgba(116, 208, 232, 0.08)');
+    playerAura.addColorStop(1, 'rgba(116, 208, 232, 0)');
+    ctx.fillStyle = playerAura;
+    ctx.beginPath();
+    ctx.arc(0, -38, 42, 0, Math.PI * 2);
+    ctx.fill();
+
     // Contact shadow fades when jumping high above a platform
     const shadowAlpha = Math.max(0.12, 0.42 * (1 - air * 0.65));
     ctx.fillStyle = `rgba(4, 10, 20, ${shadowAlpha.toFixed(2)})`;
@@ -566,8 +576,8 @@ class Player {
     ctx.fillRect(-12, -24, 3, 2);
 
     const coatGrad = ctx.createLinearGradient(0, -45, 0, -18);
-    coatGrad.addColorStop(0, '#2a6b8e');
-    coatGrad.addColorStop(1, '#19415c');
+    coatGrad.addColorStop(0, '#3684ad');
+    coatGrad.addColorStop(1, '#1f4f6f');
     ctx.fillStyle = coatGrad;
     ctx.beginPath();
     ctx.moveTo(-9, -44);
@@ -577,7 +587,11 @@ class Player {
     ctx.closePath();
     ctx.fill();
 
-    ctx.strokeStyle = 'rgba(232, 224, 206, 0.55)';
+    ctx.strokeStyle = 'rgba(186, 236, 250, 0.45)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+
+    ctx.strokeStyle = 'rgba(248, 232, 198, 0.72)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(-12.5, -20);
@@ -742,13 +756,16 @@ class Player {
     ctx.fill();
 
     const hatGrad = ctx.createLinearGradient(0, -21, 0, -5);
-    hatGrad.addColorStop(0, '#2e5878');
-    hatGrad.addColorStop(1, '#1a364e');
+    hatGrad.addColorStop(0, '#3a6f96');
+    hatGrad.addColorStop(1, '#214563');
     ctx.fillStyle = hatGrad;
     ctx.beginPath();
     ctx.arc(0, -8, 13.5, Math.PI * 0.96, Math.PI * 2.04);
     ctx.closePath();
     ctx.fill();
+    ctx.strokeStyle = 'rgba(186, 238, 252, 0.48)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
 
     ctx.fillStyle = '#533527';
     ctx.beginPath();

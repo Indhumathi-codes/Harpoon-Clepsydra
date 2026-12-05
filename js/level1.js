@@ -29,6 +29,7 @@ class LevelOne {
     this.gateUnlocked = false;
     this.gateOpen = false;
     this.gateOpenAnim = 0;
+    this.gateUnlockBurst = 0;
     this.isNearGate = false;
     this.gateFeedbackTimer = 0;
     this.gateFeedbackMessage = '';
@@ -38,6 +39,7 @@ class LevelOne {
     this.rightPolarity = '-'; // Fixed '-' on outcrop
     this.bridgeStable = false;
     this.bridgeAnim = 0;
+    this.bridgeLockBurst = 0;
     this.isNearPolarityBlock = false;
     this.polarityFeedbackTimer = 0;
 
@@ -113,8 +115,14 @@ class LevelOne {
     if (this.gateFeedbackTimer > 0) {
       this.gateFeedbackTimer = Math.max(0, this.gateFeedbackTimer - dt);
     }
+    if (this.gateUnlockBurst > 0) {
+      this.gateUnlockBurst = Math.max(0, this.gateUnlockBurst - dt * 1.4);
+    }
     if (this.polarityFeedbackTimer > 0) {
       this.polarityFeedbackTimer = Math.max(0, this.polarityFeedbackTimer - dt);
+    }
+    if (this.bridgeLockBurst > 0) {
+      this.bridgeLockBurst = Math.max(0, this.bridgeLockBurst - dt * 1.3);
     }
     if (this.winchHitCooldown > 0) {
       this.winchHitCooldown = Math.max(0, this.winchHitCooldown - dt);
@@ -281,6 +289,7 @@ class LevelOne {
         return { handled: true, kind: 'gate', result: { opened: false, locked: true } };
       }
       this.gateOpen = true;
+      this.gateUnlockBurst = 1;
       this.gateFeedbackTimer = 2.0;
       this.gateFeedbackMessage = 'GATE OPENED!';
       if (typeof this.callbacks.onGateOpened === 'function') {
@@ -292,6 +301,9 @@ class LevelOne {
     if (chosen === 'polarity') {
       this.leftPolarity = this.leftPolarity === '-' ? '+' : '-';
       this.bridgeStable = this.leftPolarity !== this.rightPolarity;
+      if (this.bridgeStable) {
+        this.bridgeLockBurst = 1;
+      }
       this.polarityFeedbackTimer = 2.2;
       if (this.bridgeStable && typeof this.callbacks.onBridgeBuilt === 'function') {
         this.callbacks.onBridgeBuilt();
@@ -370,18 +382,51 @@ class LevelOne {
       ctx.stroke();
     }
 
-    // Contextual gate prompt
+    // Subtle proximity highlight frame when player approaches closed Gate
+    if (this.isNearGate && !this.gateOpen) {
+      const ringPulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 4.5);
+      ctx.strokeStyle = this.gateUnlocked
+        ? `rgba(148, 248, 255, ${(0.4 + ringPulse * 0.4).toFixed(2)})`
+        : `rgba(255, 168, 128, ${(0.35 + ringPulse * 0.35).toFixed(2)})`;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.roundRect(-20, -96, 40, 98, 6);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Expanding burst ring when Gate opens
+    if (this.gateUnlockBurst > 0) {
+      const p = 1 - this.gateUnlockBurst;
+      ctx.strokeStyle = `rgba(164, 252, 255, ${(this.gateUnlockBurst * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, -45, 22 + p * 54, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Contextual gate label & action hint
     if ((this.isNearGate && !this.gateOpen) || this.gateFeedbackTimer > 0) {
       const label = this.gateFeedbackTimer > 0
         ? this.gateFeedbackMessage
-        : (this.gateUnlocked ? '[E] OPEN MATCHING GATE' : 'LOCKED · MATCH 60% FIRST');
+        : (this.gateUnlocked ? 'Press E to open Gate' : 'Locked · Match Vessel A & B');
+      this._renderBadge(
+        ctx,
+        0,
+        -112,
+        label,
+        this.gateUnlocked ? '#a8f8fd' : '#ffb89c',
+        this.gateUnlocked ? 'rgba(128, 244, 250, 0.88)' : 'rgba(255, 148, 114, 0.88)'
+      );
+    } else if (!this.gateOpen) {
       this._renderBadge(
         ctx,
         0,
         -108,
-        label,
-        this.gateUnlocked ? '#a8f8fd' : '#ffb89c',
-        this.gateUnlocked ? 'rgba(128, 244, 250, 0.85)' : 'rgba(255, 148, 114, 0.85)'
+        this.gateUnlocked ? 'GATE READY' : 'GATE · LOCKED',
+        this.gateUnlocked ? '#a8f8fd' : '#f2c89c',
+        this.gateUnlocked ? 'rgba(128, 244, 250, 0.72)' : 'rgba(230, 195, 135, 0.6)'
       );
     }
 
@@ -490,22 +535,56 @@ class LevelOne {
     // Magnetic energy tether linking Block 1 and Block 2
     ctx.save();
     if (this.bridgeStable) {
-      ctx.strokeStyle = 'rgba(136, 244, 255, 0.72)';
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = 'rgba(136, 244, 255, 0.85)';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.moveTo(this.block1Pos.x, this.block1Pos.y - 16);
       ctx.lineTo(this.block2Pos.x, this.block2Pos.y - 16);
       ctx.stroke();
+
+      // Traveling luminous energy pulse along paired bridge tether
+      const pulseT = (this.elapsedTime * 0.9) % 1;
+      const px = this.block1Pos.x + (this.block2Pos.x - this.block1Pos.x) * pulseT;
+      const py = (this.block1Pos.y - 16) + ((this.block2Pos.y - 16) - (this.block1Pos.y - 16)) * pulseT;
+      ctx.fillStyle = '#e0feff';
+      ctx.beginPath();
+      ctx.arc(px, py, 3.6, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.setLineDash([5, 6]);
-      ctx.strokeStyle = 'rgba(255, 148, 118, 0.45)';
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255, 148, 118, 0.5)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(this.block1Pos.x, this.block1Pos.y - 16);
       ctx.lineTo(this.block2Pos.x, this.block2Pos.y - 16);
       ctx.stroke();
     }
     ctx.restore();
+
+    // Expanding magnetic lock burst when opposite polarities pair
+    if (this.bridgeLockBurst > 0) {
+      const p = 1 - this.bridgeLockBurst;
+      ctx.save();
+      ctx.strokeStyle = `rgba(156, 248, 255, ${(this.bridgeLockBurst * 0.88).toFixed(2)})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(this.block1Pos.x, this.block1Pos.y - 16, 18 + p * 48, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Subtle proximity highlight ring around Block 1 when player approaches
+    if (this.isNearPolarityBlock && !this.bridgeStable) {
+      const ringPulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 4.5);
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 224, 146, ${(0.42 + ringPulse * 0.4).toFixed(2)})`;
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.roundRect(this.block1Pos.x - 19, this.block1Pos.y - 35, 38, 38, 8);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Render Block 1 (interactive on step-2) and Block 2 (fixed '-' on outcrop)
     this._renderPolarityBlock(ctx, this.block1Pos.x, this.block1Pos.y, this.leftPolarity, true);
@@ -514,15 +593,15 @@ class LevelOne {
     // Contextual prompt over Block 1
     if ((this.isNearPolarityBlock && !this.bridgeStable) || this.polarityFeedbackTimer > 0) {
       const label = this.bridgeStable
-        ? 'BRIDGE LOCKED (+ ↔ −)'
-        : '[E] FLIP POLARITY (− → +)';
+        ? 'BRIDGE ACTIVE (+ ↔ −)'
+        : 'Press E to interact · Flip − to +';
       this._renderBadge(
         ctx,
-        this.block1Pos.x,
-        this.block1Pos.y - 54,
+        this.block1Pos.x + 24,
+        this.block1Pos.y - 96,
         label,
         this.bridgeStable ? '#a8f8fd' : '#ffe8aa',
-        this.bridgeStable ? 'rgba(128, 244, 250, 0.85)' : 'rgba(230, 195, 135, 0.88)'
+        this.bridgeStable ? 'rgba(128, 244, 250, 0.88)' : 'rgba(230, 195, 135, 0.9)'
       );
     } else if (!this.bridgeStable) {
       this._renderBadge(
@@ -531,7 +610,7 @@ class LevelOne {
         leftY - 56,
         'REPELLED (− / −) · PAIR + & −',
         '#ffb8a6',
-        'rgba(255, 132, 110, 0.72)'
+        'rgba(255, 132, 110, 0.78)'
       );
     }
   }
@@ -544,29 +623,40 @@ class LevelOne {
     ctx.translate(x, y - 16);
 
     // Glow behind polarity block
-    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 26 * pulse);
-    glow.addColorStop(0, isPlus ? 'rgba(116, 238, 255, 0.55)' : 'rgba(255, 152, 118, 0.5)');
+    const glow = ctx.createRadialGradient(0, 0, 4, 0, 0, 28 * pulse);
+    glow.addColorStop(0, isPlus ? 'rgba(116, 238, 255, 0.62)' : 'rgba(255, 148, 122, 0.56)');
     glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(0, 0, 26 * pulse, 0, Math.PI * 2);
+    ctx.arc(0, 0, 28 * pulse, 0, Math.PI * 2);
     ctx.fill();
 
-    // Block frame
-    ctx.fillStyle = isPlus ? '#1c4f73' : '#5e2c3a';
-    ctx.strokeStyle = isPlus ? '#8ef6ff' : '#ffab92';
-    ctx.lineWidth = interactive ? 2 : 1.6;
+    // High-contrast block frame distinguishing Positive (+) vs Negative (-)
+    ctx.fillStyle = isPlus ? '#0f5a86' : '#7a243d';
+    ctx.strokeStyle = isPlus ? '#8ef6ff' : '#ff9c88';
+    ctx.lineWidth = interactive ? 2.2 : 1.8;
     ctx.beginPath();
     ctx.roundRect(-14, -14, 28, 28, 5);
     ctx.fill();
     ctx.stroke();
 
     // Crisp '+' or '−' polarity symbol
-    ctx.fillStyle = isPlus ? '#dffcff' : '#ffe1d6';
-    ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = isPlus ? '#e6feff' : '#ffe6de';
+    ctx.font = '800 19px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(isPlus ? '+' : '−', 0, 1);
+
+    // Clear POS / NEG micro-tag below block
+    ctx.font = '700 8px system-ui, -apple-system, sans-serif';
+    const tag = isPlus ? 'POS +' : 'NEG −';
+    const tw = 34;
+    ctx.fillStyle = 'rgba(5, 14, 28, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(-tw * 0.5, 16, tw, 13, 4);
+    ctx.fill();
+    ctx.fillStyle = isPlus ? '#8ef6ff' : '#ffb2a0';
+    ctx.fillText(tag, 0, 22.5);
 
     ctx.restore();
   }
@@ -614,13 +704,23 @@ class LevelOne {
     ctx.closePath();
     ctx.fill();
 
+    // Swirling vortex rings inside active Exit Portal
+    if (ready) {
+      const ringY = -28 + Math.sin(this.elapsedTime * 3.5) * 6;
+      ctx.strokeStyle = 'rgba(255, 244, 196, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.ellipse(0, ringY, 9, 3.2, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     this._renderBadge(
       ctx,
       0,
-      -86,
-      ready ? 'EXIT · ENTER TO FINISH' : 'EXIT',
-      ready ? '#ffe8aa' : '#b8d3e3',
-      ready ? 'rgba(240, 206, 134, 0.9)' : 'rgba(138, 200, 224, 0.5)'
+      -88,
+      ready ? 'EXIT · STEP IN!' : 'EXIT',
+      ready ? '#ffe8aa' : '#dbeefa',
+      ready ? 'rgba(240, 206, 134, 0.94)' : 'rgba(148, 214, 238, 0.65)'
     );
 
     ctx.restore();
@@ -628,12 +728,12 @@ class LevelOne {
 
   _renderBadge(ctx, x, y, text, textColor, borderColor) {
     ctx.save();
-    ctx.font = '600 10.5px system-ui, -apple-system, sans-serif';
-    const w = ctx.measureText(text).width + 20;
-    const h = 22;
-    ctx.fillStyle = 'rgba(7, 18, 34, 0.9)';
+    ctx.font = '700 11px system-ui, -apple-system, sans-serif';
+    const w = ctx.measureText(text).width + 22;
+    const h = 23;
+    ctx.fillStyle = 'rgba(5, 14, 28, 0.94)';
     ctx.strokeStyle = borderColor;
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.roundRect(x - w * 0.5, y - h * 0.5, w, h, 999);
     ctx.fill();
