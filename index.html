@@ -8,6 +8,7 @@
   <script defer src="js/skyEnvironment.js"></script>
   <script defer src="js/soundEffects.js"></script>
   <script defer src="js/waterSiphon.js"></script>
+  <script defer src="js/level1.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/game.js"></script>
 </head>
@@ -178,6 +179,145 @@
           </div>
         </section>
 
+        <!-- Level 1 Pre-Gameplay Introduction Overlay -->
+        <section
+          id="level-intro-panel"
+          class="how-to-play-backdrop"
+          aria-labelledby="level-intro-heading"
+          aria-hidden="true"
+          hidden
+        >
+          <div class="how-to-play-card level-modal-card" role="dialog" aria-modal="true" aria-labelledby="level-intro-heading">
+            <div class="card-header">
+              <span class="card-kicker">LEVEL 1 &middot; BEGINNER DOCK</span>
+              <h2 id="level-intro-heading" class="card-title">THE CLOUD DOCK</h2>
+            </div>
+
+            <div class="card-body">
+              <div class="objective-box">
+                <h3>YOUR MISSION</h3>
+                <p>
+                  Navigate the calm sky-whale cloud docks and operate the winch-tether clepsydra.
+                  Match <strong>VESSEL A</strong> to <strong>VESSEL B (60%)</strong>, open the gate,
+                  pair opposite-polarity blocks (<strong>+</strong> &amp; <strong>&minus;</strong>), and reach the exit before time or lives run out.
+                </p>
+              </div>
+
+              <div class="intro-tips-grid">
+                <div class="intro-tip">
+                  <span class="intro-badge">A / D &middot; Space &middot; E</span>
+                  <p>Move, jump, and interact with siphons, gates &amp; blocks (or use mobile touch buttons).</p>
+                </div>
+                <div class="intro-tip">
+                  <span class="intro-badge intro-badge--warn">3 LIVES &middot; 02:00</span>
+                  <p>Stay on floating platforms and step clear when overhead winch cables glow amber!</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="card-footer modal-actions">
+              <button id="begin-level-btn" class="menu-btn menu-btn--primary menu-btn--compact" type="button">
+                <span class="btn-ornament" aria-hidden="true">&#9670;</span>
+                <span class="btn-label">BEGIN LEVEL 1</span>
+              </button>
+              <button id="intro-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+                <span class="btn-label">BACK TO TITLE</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level 1 Failure / Retry Screen -->
+        <section
+          id="level-failed-panel"
+          class="how-to-play-backdrop"
+          aria-labelledby="level-failed-heading"
+          aria-hidden="true"
+          hidden
+        >
+          <div class="how-to-play-card level-modal-card level-modal-card--fail" role="dialog" aria-modal="true" aria-labelledby="level-failed-heading">
+            <div class="card-header">
+              <span class="card-kicker card-kicker--fail">LEVEL 1 FAILED</span>
+              <h2 id="level-failed-heading" class="card-title">THE CLEPSYDRA HALTED</h2>
+            </div>
+            <div class="card-body">
+              <p id="fail-reason-text" class="modal-summary-text">
+                You ran out of lives before reaching the Cloud Dock exit.
+              </p>
+              <div class="modal-stats-row">
+                <div class="stat-box">
+                  <span class="stat-label">OBJECTIVES</span>
+                  <strong id="fail-steps-stat">0 / 5</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">TIME LEFT</span>
+                  <strong id="fail-time-stat">00:00</strong>
+                </div>
+              </div>
+            </div>
+            <div class="card-footer modal-actions">
+              <button id="retry-level-btn" class="menu-btn menu-btn--primary menu-btn--compact" type="button">
+                <span class="btn-ornament" aria-hidden="true">&#8635;</span>
+                <span class="btn-label">RETRY LEVEL 1</span>
+              </button>
+              <button id="fail-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+                <span class="btn-label">TITLE MENU</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Level 1 Success / Completed Screen -->
+        <section
+          id="level-complete-panel"
+          class="how-to-play-backdrop"
+          aria-labelledby="level-complete-heading"
+          aria-hidden="true"
+          hidden
+        >
+          <div class="how-to-play-card level-modal-card level-modal-card--success" role="dialog" aria-modal="true" aria-labelledby="level-complete-heading">
+            <div class="card-header">
+              <span class="card-kicker card-kicker--success">SUCCESS &middot; LEVEL 1 CLEARED</span>
+              <h2 id="level-complete-heading" class="card-title">THE CLOUD DOCK COMPLETE</h2>
+            </div>
+            <div class="card-body">
+              <p class="modal-summary-text">
+                All Level 1 objectives completed! You balanced Vessels A &amp; B, unlocked the gate,
+                paired the polarity bridge, and reached the Cloud Dock exit.
+              </p>
+              <div class="modal-stats-row">
+                <div class="stat-box">
+                  <span class="stat-label">OBJECTIVES</span>
+                  <strong>5 / 5</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">LIVES LEFT</span>
+                  <strong id="success-lives-stat">3 / 3</strong>
+                </div>
+                <div class="stat-box">
+                  <span class="stat-label">TIME LEFT</span>
+                  <strong id="success-time-stat">01:30</strong>
+                </div>
+              </div>
+              <p id="continue-notice" class="continue-notice" hidden>
+                Level 2 is ready for the next development phase &mdash; stay tuned!
+              </p>
+            </div>
+            <div class="card-footer modal-actions">
+              <button id="continue-next-level-btn" class="menu-btn menu-btn--primary menu-btn--compact" type="button">
+                <span class="btn-ornament" aria-hidden="true">&#9654;</span>
+                <span class="btn-label">CONTINUE</span>
+              </button>
+              <button id="replay-level-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+                <span class="btn-label">REPLAY</span>
+              </button>
+              <button id="success-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+                <span class="btn-label">TITLE MENU</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
         <!-- Main Gameplay Scene Shell -->
         <section id="gameplay-screen" class="scene-overlay" aria-label="Main gameplay scene" aria-hidden="true" hidden>
           <header class="gameplay-hud">
@@ -185,15 +325,23 @@
               <span class="hud-dot" aria-hidden="true"></span>
               <span class="hud-title">HARPOON CLEPSYDRA</span>
               <span class="hud-divider" aria-hidden="true">|</span>
-              <span class="hud-sector">CLOUD DOCK &middot; SECTOR I</span>
+              <span class="hud-sector">LEVEL 1 &middot; THE CLOUD DOCK</span>
             </div>
             <div class="hud-right-controls">
+              <div id="lives-indicator" class="hud-stat-pill hud-stat-pill--lives" aria-label="Lives remaining">
+                <span id="lives-hearts" class="lives-hearts" aria-hidden="true">&hearts;&hearts;&hearts;</span>
+                <span id="lives-value" class="hud-stat-num">3</span>
+              </div>
+              <div id="timer-indicator" class="hud-stat-pill hud-stat-pill--timer" data-urgent="false" aria-label="Time remaining">
+                <span class="hud-stat-label">TIME</span>
+                <span id="timer-value" class="hud-stat-num">02:00</span>
+              </div>
               <div id="water-level-indicator" class="water-meter-pill" data-full="false" aria-live="polite">
-                <span class="water-meter-label">WATER</span>
+                <span class="water-meter-label">A / B</span>
                 <span class="water-meter-track" aria-hidden="true">
                   <span id="water-level-bar" class="water-meter-fill"></span>
                 </span>
-                <span id="water-level-value" class="water-meter-value">0%</span>
+                <span id="water-level-value" class="water-meter-value">0% / 60%</span>
               </div>
               <span id="siphon-status-pill" class="siphon-pill" data-active="false">SIPHON: IDLE</span>
               <button
@@ -251,12 +399,9 @@
           </aside>
 
           <div class="gameplay-status-banner">
-            <span class="status-label">SKY-WHALE CLOUD DOCK</span>
-            <p class="status-note status-note--desktop">
-              <strong>A / D</strong> Move &middot; <strong>Spacebar</strong> Jump &middot; <strong>E</strong> Activate Siphon &middot; Open <strong>GUIDE</strong> anytime for bridges &amp; cables.
-            </p>
-            <p class="status-note status-note--mobile">
-              <strong>&#9664; / &#9654;</strong> Move &middot; <strong>JUMP</strong> Jump &middot; <strong>INTERACT</strong> Siphon &middot; Tap <strong>GUIDE</strong> for full rules.
+            <span class="status-label">LEVEL 1 &middot; THE CLOUD DOCK</span>
+            <p id="gameplay-hint-text" class="status-note">
+              Step 1: Walk left to the Water Siphon and press <strong>E</strong> (or <strong>INTERACT</strong>) to start flow.
             </p>
           </div>
         </section>

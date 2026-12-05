@@ -228,8 +228,8 @@ body {
 
 .menu-btn--compact {
   min-width: auto;
-  padding: 9px 18px;
-  font-size: clamp(0.68rem, 1vw, 0.82rem);
+  padding: 6px 13px;
+  font-size: clamp(0.64rem, 0.9vw, 0.76rem);
 }
 
 .btn-ornament {
@@ -584,21 +584,192 @@ body {
   align-items: center;
   flex-wrap: wrap;
   justify-content: flex-end;
+  gap: 6px;
+}
+
+.hud-stat-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 214, 232, 0.34);
+  background: rgba(9, 20, 36, 0.8);
+  backdrop-filter: blur(6px);
+  font-size: clamp(0.62rem, 0.88vw, 0.74rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  color: var(--ink-primary);
+}
+
+.lives-hearts {
+  color: #ff8e88;
+  letter-spacing: 0.1em;
+  text-shadow: 0 0 8px rgba(255, 118, 108, 0.45);
+}
+
+.hud-stat-label {
+  color: var(--accent-gold);
+}
+
+.hud-stat-num {
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-stat-pill--timer[data-urgent="true"] {
+  border-color: rgba(255, 134, 112, 0.85);
+  color: #ffc2b5;
+  box-shadow: 0 0 16px rgba(255, 118, 96, 0.34);
+  animation: urgentPulse 1s ease-in-out infinite;
+}
+
+.hud-stat-pill--lives[data-damaged="true"] {
+  border-color: rgba(255, 118, 108, 0.9);
+  box-shadow: 0 0 16px rgba(255, 118, 108, 0.45);
+}
+
+.level-modal-card {
+  width: min(100%, 580px);
+}
+
+.level-modal-card--fail {
+  border-color: rgba(255, 138, 118, 0.48);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.72), 0 0 34px rgba(235, 92, 74, 0.22);
+}
+
+.level-modal-card--success {
+  border-color: rgba(230, 195, 135, 0.65);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.72), 0 0 38px rgba(123, 232, 238, 0.28);
+}
+
+.card-kicker--fail {
+  color: #ff9c88;
+}
+
+.card-kicker--success {
+  color: var(--accent-cyan);
+}
+
+.intro-tips-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+}
+
+.intro-tip {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(138, 208, 228, 0.2);
+  background: rgba(12, 27, 48, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.intro-badge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(123, 232, 238, 0.16);
+  border: 1px solid rgba(123, 232, 238, 0.44);
+  color: var(--accent-cyan);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.intro-badge--warn {
+  background: rgba(230, 195, 135, 0.16);
+  border-color: rgba(230, 195, 135, 0.5);
+  color: var(--accent-gold);
+}
+
+.intro-tip p {
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--ink-muted);
+}
+
+.modal-summary-text {
+  text-align: center;
+  font-size: clamp(0.8rem, 1.2vw, 0.92rem);
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.modal-stats-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+}
+
+.stat-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(138, 208, 228, 0.24);
+  background: rgba(9, 22, 40, 0.7);
+  text-align: center;
+}
+
+.stat-label {
+  display: block;
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  color: var(--accent-gold);
+  margin-bottom: 3px;
+}
+
+.stat-box strong {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  color: var(--ink-primary);
+}
+
+.continue-notice {
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(123, 232, 238, 0.45);
+  background: rgba(18, 56, 82, 0.72);
+  color: #d8fbff;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.continue-notice[hidden] {
+  display: none;
+}
+
+.modal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+@keyframes urgentPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.72;
+  }
 }
 
 .water-meter-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 7px;
+  padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid rgba(123, 232, 238, 0.42);
   background: rgba(9, 20, 36, 0.8);
   backdrop-filter: blur(6px);
-  font-size: clamp(0.64rem, 0.95vw, 0.78rem);
+  font-size: clamp(0.62rem, 0.88vw, 0.74rem);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
   color: var(--ink-primary);
   transition: border-color 220ms ease, box-shadow 220ms ease;
 }
@@ -617,7 +788,7 @@ body {
 }
 
 .water-meter-track {
-  width: clamp(42px, 6vw, 68px);
+  width: clamp(34px, 4.2vw, 48px);
   height: 7px;
   border-radius: 999px;
   overflow: hidden;
@@ -653,14 +824,15 @@ body {
 .siphon-pill {
   display: inline-flex;
   align-items: center;
-  padding: 7px 12px;
+  padding: 5px 10px;
   border-radius: 999px;
   border: 1px solid rgba(230, 195, 135, 0.36);
   background: rgba(9, 20, 36, 0.76);
   color: var(--accent-gold);
-  font-size: clamp(0.64rem, 0.95vw, 0.78rem);
+  font-size: clamp(0.62rem, 0.88vw, 0.74rem);
   font-weight: 600;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
   backdrop-filter: blur(6px);
   transition: border-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
 }
@@ -680,14 +852,15 @@ body {
 .hud-badge {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
+  gap: 8px;
+  padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid rgba(148, 214, 232, 0.3);
   background: rgba(9, 20, 36, 0.72);
   backdrop-filter: blur(6px);
-  font-size: clamp(0.68rem, 1vw, 0.82rem);
-  letter-spacing: 0.12em;
+  font-size: clamp(0.64rem, 0.88vw, 0.76rem);
+  letter-spacing: 0.1em;
+  white-space: nowrap;
 }
 
 .hud-dot {
@@ -1057,7 +1230,8 @@ body {
 
   .controls-strip,
   .guide-list,
-  .modal-checklist {
+  .modal-checklist,
+  .intro-tips-grid {
     grid-template-columns: 1fr;
     gap: 7px;
   }
@@ -1110,18 +1284,23 @@ body {
   }
 
   .water-meter-pill,
-  .siphon-pill {
-    padding: 5px 9px;
-    font-size: 0.64rem;
+  .siphon-pill,
+  .hud-stat-pill {
+    padding: 4px 8px;
+    font-size: 0.62rem;
   }
 
   .water-meter-track {
-    width: 38px;
+    display: none;
+  }
+
+  .siphon-pill {
+    display: none;
   }
 
   .menu-btn--compact {
-    padding: 6px 12px;
-    font-size: 0.64rem;
+    padding: 5px 10px;
+    font-size: 0.62rem;
   }
 }
 

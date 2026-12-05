@@ -2,54 +2,69 @@
 
 /**
  * HARPOON CLEPSYDRA
- * Interactive fantasy water-drip siphon machine and transparent Clepsydra collection vessel.
+ * Interactive winch-tether water siphon machine with dual transparent vessels
+ * (VESSEL A & VESSEL B) and level-matching logic for Level 1.
  */
 class WaterSiphon {
   /**
    * @param {Object} [config]
-   * @param {number} [config.localX=48] Center offset relative to the hero dock anchor.
+   * @param {number} [config.localX=46] Center offset relative to the hero dock anchor.
    * @param {number} [config.localY=-22] Vertical offset relative to the hero dock anchor.
-   * @param {function(number): void} [config.onDropletImpact] Callback when a droplet hits vessel water.
-   * @param {function(): void} [config.onVesselFull] Callback when vessel reaches 100% capacity.
+   * @param {number} [config.targetLevelB=0.6] Target water level in VESSEL B (0..1).
+   * @param {function(number): void} [config.onDropletImpact] Callback when a droplet hits VESSEL A.
+   * @param {function(): void} [config.onVesselsMatched] Callback when VESSEL A matches VESSEL B.
+   * @param {function(string): void} [config.onErrorFeedback] Callback when flow overshoots target.
    */
   constructor(config = {}) {
-    this.localX = config.localX !== undefined ? config.localX : 48;
+    this.localX = config.localX !== undefined ? config.localX : 46;
     this.localY = config.localY !== undefined ? config.localY : -22;
+    this.targetLevelB = config.targetLevelB !== undefined ? config.targetLevelB : 0.6;
     this.onDropletImpact = config.onDropletImpact || null;
-    this.onVesselFull = config.onVesselFull || null;
+    this.onVesselsMatched = config.onVesselsMatched || null;
+    this.onErrorFeedback = config.onErrorFeedback || null;
 
     this.x = 165 + this.localX;
     this.y = 535 + this.localY;
-    this.interactRadius = 82;
+    this.interactRadius = 92;
 
-    // Collection & capacity state
+    // Collection & matching state
     this.maxCapacity = 100;
-    this.isActive = false;
-    this.isFull = false;
-    this.isPlayerNear = false;
-    this.fillLevel = 0;
-    this.targetFillLevel = 0;
-    this.dropFillAmount = 0.04; // 25 droplets to reach 100% capacity
+    this.dropFillAmount = 0.04; // 4% per droplet
+    this.matchTolerance = 0.045; // 56%..64% matches 60%
+    this.dripRate = 2.2;
 
-    // Mechanical & animation state
+    // Mechanical & animation timers
     this.leverBlend = 0;
     this.flowIntensity = 0;
     this.gearAngle = 0;
-    this.dripCharge = 0;
-    this.dripRate = 2.6;
-    this.activationPulse = 0;
-    this.fullBurstTimer = 0;
-    this.statusFlashTimer = 0;
-    this.statusMessage = '';
     this.elapsedTime = 0;
 
-    // Particles & ripples
     this.pipeBeads = [0, 0.2, 0.4, 0.6, 0.8];
+    this.vesselBubbles = this._createBubbles(8);
+
+    this.reset();
+  }
+
+  /**
+   * Reset VESSEL A and siphon state for level start or retry.
+   */
+  reset() {
+    this.isActive = false;
+    this.isFull = false;
+    this.isMatched = false;
+    this.isOvershot = false;
+    this.isPlayerNear = false;
+    this.fillLevel = 0;
+    this.targetFillLevel = 0;
+    this.dripCharge = 0;
+    this.activationPulse = 0;
+    this.matchBurstTimer = 0;
+    this.statusFlashTimer = 0;
+    this.statusMessage = '';
     this.fallingDrops = [];
     this.surfaceRipples = [];
     this.splashes = [];
     this.magicParticles = [];
-    this.vesselBubbles = this._createBubbles(8);
   }
 
   _createBubbles(count) {
@@ -66,7 +81,7 @@ class WaterSiphon {
   }
 
   /**
-   * Return rounded percentage [0..100] of collected water.
+   * Return rounded percentage [0..100] of VESSEL A.
    * @returns {number}
    */
   getWaterPercent() {
@@ -74,48 +89,163 @@ class WaterSiphon {
   }
 
   /**
-   * Return numerical water amount in [0..maxCapacity].
+   * Return rounded target percentage [0..100] of VESSEL B.
    * @returns {number}
    */
-  getWaterAmount() {
-    return Math.round(Math.max(0, Math.min(1, this.fillLevel)) * this.maxCapacity);
+  getTargetPercent() {
+    return Math.round(Math.max(0, Math.min(1, this.targetLevelB)) * 100);
   }
 
   /**
-   * Activate or deactivate the siphon when the player is within interaction range.
-   * Stops collection automatically once full capacity is reached.
-   * @returns {{toggled: boolean, active: boolean, inRange: boolean, full: boolean}}
+   * Whether VESSEL A is currently inside the acceptable match window of VESSEL B.
+   * @returns {boolean}
+   */
+  isInMatchZone() {
+    return Math.abs(this.targetFillLevel - this.targetLevelB) <= this.matchTolerance;
+  }
+
+  /**
+   * Interact with the siphon valve: start, pause/match, or drain on overshoot.
+   * @returns {{toggled: boolean, active: boolean, inRange: boolean, matched: boolean, overshot: boolean, drained: boolean}}
    */
   tryInteract() {
     if (!this.isPlayerNear) {
       this.statusFlashTimer = 1.6;
       this.statusMessage = 'Move closer to the Siphon';
-      return { toggled: false, active: this.isActive, inRange: false, full: this.isFull };
+      return {
+        toggled: false,
+        active: this.isActive,
+        inRange: false,
+        matched: this.isMatched,
+        overshot: false,
+        drained: false,
+      };
     }
 
-    if (this.isFull) {
+    if (this.isMatched) {
       this.isActive = false;
-      this.fullBurstTimer = Math.max(this.fullBurstTimer, 0.7);
-      this.statusFlashTimer = 2.0;
-      this.statusMessage = 'VESSEL FULL · 100%';
-      return { toggled: false, active: false, inRange: true, full: true };
+      this.matchBurstTimer = Math.max(this.matchBurstTimer, 0.7);
+      this.statusFlashTimer = 1.8;
+      this.statusMessage = `MATCHED! (${this.getTargetPercent()}%)`;
+      return {
+        toggled: false,
+        active: false,
+        inRange: true,
+        matched: true,
+        overshot: false,
+        drained: false,
+      };
+    }
+
+    // Drain VESSEL A smoothly when overshot so player can immediately retry
+    if (!this.isActive && this.isOvershot) {
+      this.targetFillLevel = 0;
+      this.isOvershot = false;
+      this.isFull = false;
+      this.fallingDrops = [];
+      this.statusFlashTimer = 1.7;
+      this.statusMessage = 'VESSEL A DRAINED — TRY AGAIN';
+      return {
+        toggled: true,
+        active: false,
+        inRange: true,
+        matched: false,
+        overshot: false,
+        drained: true,
+      };
     }
 
     this.isActive = !this.isActive;
+
     if (this.isActive) {
       this.activationPulse = 1;
-      this.dripCharge = Math.max(this.dripCharge, 0.7);
-      this.statusFlashTimer = 1.7;
-      this.statusMessage = 'SIPHON ACTIVATED';
-    } else {
-      this.statusFlashTimer = 1.4;
-      this.statusMessage = 'SIPHON PAUSED';
+      this.dripCharge = Math.max(this.dripCharge, 0.72);
+      this.statusFlashTimer = 1.8;
+      this.statusMessage = `FILLING A TO MATCH ${this.getTargetPercent()}%`;
+      return {
+        toggled: true,
+        active: true,
+        inRange: true,
+        matched: false,
+        overshot: false,
+        drained: false,
+      };
     }
-    return { toggled: true, active: this.isActive, inRange: true, full: false };
+
+    // Siphon paused — evaluate match against VESSEL B
+    this.fallingDrops = [];
+    if (this.isInMatchZone()) {
+      this._lockVesselMatch();
+      return {
+        toggled: true,
+        active: false,
+        inRange: true,
+        matched: true,
+        overshot: false,
+        drained: false,
+      };
+    }
+
+    if (this.targetFillLevel > this.targetLevelB + this.matchTolerance) {
+      this.isOvershot = true;
+      this.statusFlashTimer = 2.4;
+      this.statusMessage = `OVERSHOT ${this.getTargetPercent()}%! PRESS [E] TO DRAIN`;
+      if (typeof this.onErrorFeedback === 'function') {
+        this.onErrorFeedback('Overshot VESSEL B target! Press E / INTERACT to drain VESSEL A.');
+      }
+      return {
+        toggled: true,
+        active: false,
+        inRange: true,
+        matched: false,
+        overshot: true,
+        drained: false,
+      };
+    }
+
+    this.statusFlashTimer = 1.6;
+    this.statusMessage = `PAUSED (${this.getWaterPercent()}%) — TARGET ${this.getTargetPercent()}%`;
+    return {
+      toggled: true,
+      active: false,
+      inRange: true,
+      matched: false,
+      overshot: false,
+      drained: false,
+    };
+  }
+
+  _lockVesselMatch() {
+    this.isActive = false;
+    this.isMatched = true;
+    this.isOvershot = false;
+    this.targetFillLevel = this.targetLevelB;
+    this.dripCharge = 0;
+    this.matchBurstTimer = 1.4;
+    this.statusFlashTimer = 2.6;
+    this.statusMessage = `VESSELS MATCHED · ${this.getTargetPercent()}%`;
+
+    for (let i = 0; i < 16; i++) {
+      const angle = (i / 16) * Math.PI * 2;
+      this.magicParticles.push({
+        xOffset: Math.cos(angle) * 8,
+        yOffset: -36 + Math.sin(angle) * 4,
+        vx: Math.cos(angle) * (20 + (i % 3) * 8),
+        vy: -24 + Math.sin(angle) * 12,
+        life: 0,
+        maxLife: 0.9,
+        radius: 1.8 + (i % 2),
+        gold: i % 2 === 0,
+      });
+    }
+
+    if (typeof this.onVesselsMatched === 'function') {
+      this.onVesselsMatched();
+    }
   }
 
   /**
-   * Advance siphon mechanics, droplets, ripples, particles, and vessel water level.
+   * Advance siphon flow, droplets, ripples, particles, and VESSEL A level.
    * @param {number} dt
    * @param {{x: number, y: number}} dockAnchor
    * @param {{x: number, y: number}} player
@@ -140,25 +270,23 @@ class WaterSiphon {
     this.leverBlend += ((this.isActive ? 1 : 0) - this.leverBlend) * easing;
     this.flowIntensity += ((this.isActive ? 1 : 0) - this.flowIntensity) * (1 - Math.exp(-dt * 6));
     this.fillLevel += (this.targetFillLevel - this.fillLevel) * (1 - Math.exp(-dt * 11));
-    if (this.isFull && this.fillLevel > 0.995) {
-      this.fillLevel = 1;
+    if (this.isMatched && Math.abs(this.fillLevel - this.targetLevelB) < 0.005) {
+      this.fillLevel = this.targetLevelB;
     }
 
     if (this.activationPulse > 0) {
       this.activationPulse = Math.max(0, this.activationPulse - dt * 1.8);
     }
-    if (this.fullBurstTimer > 0) {
-      this.fullBurstTimer = Math.max(0, this.fullBurstTimer - dt);
+    if (this.matchBurstTimer > 0) {
+      this.matchBurstTimer = Math.max(0, this.matchBurstTimer - dt);
     }
     if (this.statusFlashTimer > 0) {
       this.statusFlashTimer = Math.max(0, this.statusFlashTimer - dt);
     }
 
-    // Rotate brass flywheel gear smoothly
     const gearSpeed = 0.35 + this.flowIntensity * 4.6;
     this.gearAngle += gearSpeed * dt;
 
-    // Advance luminous water beads along the curved glass siphon conduit
     if (this.flowIntensity > 0.02) {
       const beadSpeed = 0.72 * this.flowIntensity;
       for (let i = 0; i < this.pipeBeads.length; i++) {
@@ -166,23 +294,22 @@ class WaterSiphon {
       }
     }
 
-    // Continuously emit droplets while active and below maximum capacity
-    if (this.isActive && !this.isFull) {
+    if (this.isActive && !this.isFull && !this.isMatched) {
       this.dripCharge += dt * this.dripRate;
       if (this.dripCharge >= 1) {
         this.dripCharge -= 1;
         this.fallingDrops.push({
-          xOffset: 30,
+          xOffset: 0,
           yOffset: -52,
           vy: 48,
-          radius: 3.1,
+          radius: 3.0,
         });
       }
     } else {
       this.dripCharge = Math.max(0, this.dripCharge - dt * 2.4);
     }
 
-    // Update falling droplets & trigger surface ripples + collection on impact
+    // Update falling droplets into VESSEL A (local x = 0)
     const vesselBottomY = -8;
     const maxWaterHeight = 38;
     const waterSurfaceY = vesselBottomY - this.fillLevel * maxWaterHeight;
@@ -196,37 +323,44 @@ class WaterSiphon {
         this._spawnSplash(drop.xOffset, waterSurfaceY);
         this._spawnRipple(0);
 
-        if (!this.isFull) {
+        if (!this.isFull && !this.isMatched) {
           this.targetFillLevel = Math.min(1, this.targetFillLevel + this.dropFillAmount);
           if (typeof this.onDropletImpact === 'function') {
             this.onDropletImpact(this.targetFillLevel);
           }
 
           if (this.targetFillLevel >= 1) {
-            this._handleVesselReachedCapacity();
+            this.isFull = true;
+            this.isActive = false;
+            this.isOvershot = true;
+            this.dripCharge = 0;
+            this.statusFlashTimer = 2.6;
+            this.statusMessage = 'OVERFLOW! PRESS [E] TO DRAIN A';
+            if (typeof this.onErrorFeedback === 'function') {
+              this.onErrorFeedback('VESSEL A overflowed! Press E / INTERACT to drain and match 60%.');
+            }
           }
         }
         this.fallingDrops.splice(i, 1);
       }
     }
 
-    // Ambient gentle shimmer particles rising from glowing water
-    if ((this.isActive || this.isFull) && this.fillLevel > 0.08 && this.magicParticles.length < 22) {
-      if (Math.random() < dt * (this.isFull ? 9 : 4.5)) {
+    // Shimmer particles above vessels
+    if ((this.isActive || this.isMatched) && this.fillLevel > 0.08 && this.magicParticles.length < 22) {
+      if (Math.random() < dt * (this.isMatched ? 8 : 4.5)) {
         this.magicParticles.push({
-          xOffset: 30 + (Math.random() - 0.5) * 24,
+          xOffset: (Math.random() - 0.5) * 22,
           yOffset: waterSurfaceY - 2,
           vx: (Math.random() - 0.5) * 14,
           vy: -18 - Math.random() * 20,
           life: 0,
           maxLife: 0.75 + Math.random() * 0.45,
           radius: 1.3 + Math.random() * 1.4,
-          gold: this.isFull && Math.random() > 0.45,
+          gold: this.isMatched && Math.random() > 0.4,
         });
       }
     }
 
-    // Update bubbles, ripples, splashes, and magical particles
     for (const b of this.vesselBubbles) {
       b.progress = (b.progress + b.speed * (0.45 + this.flowIntensity * 0.9) * dt) % 1;
     }
@@ -263,35 +397,6 @@ class WaterSiphon {
     }
   }
 
-  _handleVesselReachedCapacity() {
-    this.isFull = true;
-    this.isActive = false;
-    this.targetFillLevel = 1;
-    this.dripCharge = 0;
-    this.fullBurstTimer = 1.4;
-    this.statusFlashTimer = 2.6;
-    this.statusMessage = 'VESSEL FULL · 100%';
-
-    // Celebratory magical burst particles above the vessel crown
-    for (let i = 0; i < 16; i++) {
-      const angle = (i / 16) * Math.PI * 2;
-      this.magicParticles.push({
-        xOffset: 30 + Math.cos(angle) * 6,
-        yOffset: -46 + Math.sin(angle) * 4,
-        vx: Math.cos(angle) * (20 + (i % 3) * 10),
-        vy: -24 + Math.sin(angle) * 14,
-        life: 0,
-        maxLife: 0.9 + (i % 3) * 0.2,
-        radius: 1.8 + (i % 2) * 1.1,
-        gold: i % 2 === 0,
-      });
-    }
-
-    if (typeof this.onVesselFull === 'function') {
-      this.onVesselFull();
-    }
-  }
-
   _spawnRipple(localX) {
     this.surfaceRipples.push({
       xOffset: localX,
@@ -317,17 +422,17 @@ class WaterSiphon {
   }
 
   /**
-   * Evaluate point along the cubic Bezier siphon tube in siphon-local coordinates.
+   * Cubic Bezier siphon pipe from pump (-46, -55) to VESSEL A nozzle (0, -56).
    * @private
    */
   _evalSiphonTube(t) {
-    const p0x = -30;
+    const p0x = -46;
     const p0y = -55;
-    const p1x = -26;
+    const p1x = -42;
     const p1y = -98;
-    const p2x = 28;
+    const p2x = -4;
     const p2y = -98;
-    const p3x = 30;
+    const p3x = 0;
     const p3y = -56;
 
     const mt = 1 - t;
@@ -340,57 +445,63 @@ class WaterSiphon {
   }
 
   /**
-   * Render the siphon machine, curved glass conduit, transparent vessel, ripples, and indicators.
+   * Render pedestal, siphon pump, conduit pipe, VESSEL A, VESSEL B, labels, and prompt.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
     ctx.save();
     ctx.translate(this.x, this.y);
 
-    // Subtle proximity / active / full aura
-    if (this.isPlayerNear || this.isActive || this.isFull) {
+    if (this.isPlayerNear || this.isActive || this.isMatched) {
       const auraPulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 3.4);
-      const auraAlpha = this.isFull
-        ? 0.26 + auraPulse * 0.1
-        : (this.isActive ? 0.22 + auraPulse * 0.1 : 0.15 + auraPulse * 0.08);
-      const aura = ctx.createRadialGradient(0, -28, 12, 0, -28, 76);
-      aura.addColorStop(0, this.isFull
+      const auraAlpha = this.isMatched
+        ? 0.25 + auraPulse * 0.1
+        : (this.isActive ? 0.2 + auraPulse * 0.1 : 0.14 + auraPulse * 0.08);
+      const aura = ctx.createRadialGradient(0, -28, 14, 0, -28, 92);
+      aura.addColorStop(0, this.isMatched
         ? `rgba(240, 206, 134, ${auraAlpha.toFixed(3)})`
         : `rgba(120, 242, 248, ${auraAlpha.toFixed(3)})`);
       aura.addColorStop(1, 'rgba(120, 242, 248, 0)');
       ctx.fillStyle = aura;
       ctx.beginPath();
-      ctx.arc(0, -28, 76, 0, Math.PI * 2);
+      ctx.arc(0, -28, 92, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Expanding activation ring burst
     if (this.activationPulse > 0) {
       const progress = 1 - this.activationPulse;
       ctx.strokeStyle = `rgba(148, 248, 255, ${(this.activationPulse * 0.75).toFixed(3)})`;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.arc(-30, -34, 18 + progress * 48, 0, Math.PI * 2);
+      ctx.arc(-46, -34, 18 + progress * 48, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Full-vessel celebratory shimmer burst
-    if (this.fullBurstTimer > 0) {
-      const norm = this.fullBurstTimer / 1.4;
-      const expand = (1 - norm) * 58;
+    if (this.matchBurstTimer > 0) {
+      const norm = this.matchBurstTimer / 1.4;
+      const expand = (1 - norm) * 56;
       ctx.strokeStyle = `rgba(246, 224, 152, ${(norm * 0.85).toFixed(3)})`;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(30, -28, 18 + expand, 0, Math.PI * 2);
+      ctx.arc(23, -28, 22 + expand, 0, Math.PI * 2);
       ctx.stroke();
     }
 
     this._renderPedestal(ctx);
     this._renderSiphonPipe(ctx);
     this._renderPumpMechanism(ctx);
-    this._renderDropletsAndVessel(ctx);
+    this._renderDroplets(ctx);
+
+    // VESSEL A (x = 0) and VESSEL B (x = 46)
+    const inMatchZone = this.isInMatchZone();
+    this._renderVesselUnit(ctx, 0, 'VESSEL A', this.fillLevel, this.isMatched || (this.isActive && inMatchZone), true);
+    this._renderVesselUnit(ctx, 46, 'VESSEL B', this.targetLevelB, this.isMatched, false);
+
+    // Brass balance conduit linking VESSEL A and VESSEL B
+    ctx.fillStyle = this.isMatched ? '#8ef6fc' : '#9c7844';
+    ctx.fillRect(14, -14, 18, 4);
+
     this._renderMagicParticles(ctx);
-    this._renderVesselNumericalReadout(ctx);
     this._renderPrompt(ctx);
 
     ctx.restore();
@@ -402,11 +513,11 @@ class WaterSiphon {
     stoneGrad.addColorStop(1, '#223346');
     ctx.fillStyle = stoneGrad;
     ctx.beginPath();
-    ctx.roundRect(-52, -6, 104, 12, 4);
+    ctx.roundRect(-68, -6, 136, 12, 4);
     ctx.fill();
 
     ctx.fillStyle = '#c49b5c';
-    ctx.fillRect(-48, -7, 96, 2.5);
+    ctx.fillRect(-64, -7, 128, 2.5);
   }
 
   _renderSiphonPipe(ctx) {
@@ -414,8 +525,8 @@ class WaterSiphon {
     ctx.strokeStyle = 'rgba(148, 218, 236, 0.36)';
     ctx.lineWidth = 10;
     ctx.beginPath();
-    ctx.moveTo(-30, -55);
-    ctx.bezierCurveTo(-26, -98, 28, -98, 30, -56);
+    ctx.moveTo(-46, -55);
+    ctx.bezierCurveTo(-42, -98, -4, -98, 0, -56);
     ctx.stroke();
 
     ctx.strokeStyle = this.isActive
@@ -423,8 +534,8 @@ class WaterSiphon {
       : 'rgba(42, 86, 114, 0.28)';
     ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.moveTo(-30, -55);
-    ctx.bezierCurveTo(-26, -98, 28, -98, 30, -56);
+    ctx.moveTo(-46, -55);
+    ctx.bezierCurveTo(-42, -98, -4, -98, 0, -56);
     ctx.stroke();
 
     if (this.flowIntensity > 0.03) {
@@ -449,29 +560,29 @@ class WaterSiphon {
     ctx.strokeStyle = 'rgba(235, 250, 255, 0.38)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.moveTo(-29, -58);
-    ctx.bezierCurveTo(-24, -95, 26, -95, 29, -59);
+    ctx.moveTo(-45, -58);
+    ctx.bezierCurveTo(-40, -95, -6, -95, -1, -59);
     ctx.stroke();
 
     ctx.fillStyle = '#dfb56e';
     ctx.beginPath();
-    ctx.roundRect(-36, -59, 12, 6, 2);
-    ctx.roundRect(24, -60, 12, 6, 2);
+    ctx.roundRect(-52, -59, 12, 6, 2);
+    ctx.roundRect(-6, -60, 12, 6, 2);
     ctx.fill();
 
     ctx.fillStyle = '#b98c49';
     ctx.beginPath();
-    ctx.moveTo(27, -54);
-    ctx.lineTo(33, -54);
-    ctx.lineTo(31, -49);
-    ctx.lineTo(29, -49);
+    ctx.moveTo(-3, -54);
+    ctx.lineTo(3, -54);
+    ctx.lineTo(1, -49);
+    ctx.lineTo(-1, -49);
     ctx.closePath();
     ctx.fill();
   }
 
   _renderPumpMechanism(ctx) {
     ctx.save();
-    ctx.translate(-30, -7);
+    ctx.translate(-46, -7);
 
     const housingGrad = ctx.createLinearGradient(-15, -45, 15, 0);
     housingGrad.addColorStop(0, '#c89b58');
@@ -559,32 +670,28 @@ class WaterSiphon {
     ctx.restore();
   }
 
-  /**
-   * Compute surface wave offset at vessel-local horizontal x from ambient slosh + droplet ripples.
-   * @private
-   */
-  _evalSurfaceWave(wx, baseAmp) {
+  _evalSurfaceWave(wx, baseAmp, includeRipples) {
     let offset = Math.sin(this.elapsedTime * 4.2 + wx * 0.3) * baseAmp;
-    for (const r of this.surfaceRipples) {
-      const progress = r.age / r.maxAge;
-      const dist = Math.abs(wx - r.xOffset);
-      const envelope = (1 - progress) * Math.exp(-dist * 0.12);
-      offset += Math.cos(dist * 0.65 - r.age * 16) * r.amplitude * envelope;
+    if (includeRipples) {
+      for (const r of this.surfaceRipples) {
+        const progress = r.age / r.maxAge;
+        const dist = Math.abs(wx - r.xOffset);
+        const envelope = (1 - progress) * Math.exp(-dist * 0.12);
+        offset += Math.cos(dist * 0.65 - r.age * 16) * r.amplitude * envelope;
+      }
     }
     return offset;
   }
 
-  _renderDropletsAndVessel(ctx) {
-    // Swelling pendant droplet at nozzle tip
+  _renderDroplets(ctx) {
     if (this.dripCharge > 0.15) {
       const swell = Math.min(1, this.dripCharge);
       ctx.fillStyle = 'rgba(176, 250, 255, 0.94)';
       ctx.beginPath();
-      ctx.arc(30, -49 + swell * 2.5, 1.4 + swell * 1.8, 0, Math.PI * 2);
+      ctx.arc(0, -49 + swell * 2.5, 1.4 + swell * 1.8, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Falling water droplets
     for (const drop of this.fallingDrops) {
       ctx.save();
       ctx.translate(drop.xOffset, drop.yOffset);
@@ -605,12 +712,17 @@ class WaterSiphon {
       ctx.fill();
       ctx.restore();
     }
+  }
 
-    // Transparent Glass Water Collection Vessel (x = 30)
+  /**
+   * Render a transparent labeled Clepsydra glass vessel (VESSEL A or VESSEL B).
+   * @private
+   */
+  _renderVesselUnit(ctx, offsetX, label, level, highlightGold, isVesselA) {
     ctx.save();
-    ctx.translate(30, -7);
+    ctx.translate(offsetX, -7);
 
-    // Transparent back glass tint so background clouds/sky remain subtly visible through empty glass
+    // Transparent glass background
     const glassBackGrad = ctx.createLinearGradient(-14, -40, 14, 0);
     glassBackGrad.addColorStop(0, 'rgba(140, 212, 238, 0.14)');
     glassBackGrad.addColorStop(0.5, 'rgba(16, 48, 76, 0.2)');
@@ -620,9 +732,9 @@ class WaterSiphon {
     ctx.roundRect(-14, -40, 28, 40, 5);
     ctx.fill();
 
-    // Glowing collected water inside the vessel
+    // Glowing water column
     const maxWaterH = 38;
-    const waterH = this.fillLevel * maxWaterH;
+    const waterH = Math.max(0, Math.min(1, level)) * maxWaterH;
     const surfaceY = -waterH;
 
     if (waterH > 0.5) {
@@ -631,101 +743,99 @@ class WaterSiphon {
       ctx.roundRect(-13, -39, 26, 38, 4);
       ctx.clip();
 
-      const waterGlow = ctx.createRadialGradient(0, surfaceY + waterH * 0.45, 2, 0, surfaceY + waterH * 0.45, 22);
-      waterGlow.addColorStop(0, 'rgba(130, 246, 255, 0.42)');
-      waterGlow.addColorStop(1, 'rgba(32, 138, 178, 0)');
-      ctx.fillStyle = waterGlow;
-      ctx.fillRect(-14, -40, 28, 40);
-
       const waterGrad = ctx.createLinearGradient(0, surfaceY, 0, 0);
-      waterGrad.addColorStop(0, 'rgba(148, 248, 255, 0.92)');
-      waterGrad.addColorStop(0.45, 'rgba(66, 204, 234, 0.88)');
-      waterGrad.addColorStop(1, 'rgba(24, 118, 162, 0.94)');
+      if (isVesselA && this.isOvershot) {
+        waterGrad.addColorStop(0, 'rgba(255, 168, 128, 0.92)');
+        waterGrad.addColorStop(1, 'rgba(168, 56, 48, 0.92)');
+      } else {
+        waterGrad.addColorStop(0, 'rgba(148, 248, 255, 0.92)');
+        waterGrad.addColorStop(0.45, 'rgba(66, 204, 234, 0.88)');
+        waterGrad.addColorStop(1, 'rgba(24, 118, 162, 0.94)');
+      }
       ctx.fillStyle = waterGrad;
 
-      const baseAmp = 0.55 + this.flowIntensity * 0.8;
+      const baseAmp = isVesselA ? 0.55 + this.flowIntensity * 0.8 : 0.45;
       ctx.beginPath();
       ctx.moveTo(-14, 2);
       for (let wx = -14; wx <= 14; wx += 2) {
-        ctx.lineTo(wx, surfaceY + this._evalSurfaceWave(wx, baseAmp));
+        ctx.lineTo(wx, surfaceY + this._evalSurfaceWave(wx, baseAmp, isVesselA));
       }
       ctx.lineTo(14, 2);
       ctx.closePath();
       ctx.fill();
 
-      // Glowing meniscus highlight curve along the top water surface
       ctx.strokeStyle = 'rgba(222, 254, 255, 0.88)';
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.3;
       ctx.beginPath();
       for (let wx = -13; wx <= 13; wx += 2) {
-        const wy = surfaceY + this._evalSurfaceWave(wx, baseAmp);
+        const wy = surfaceY + this._evalSurfaceWave(wx, baseAmp, isVesselA);
         if (wx === -13) ctx.moveTo(wx, wy);
         else ctx.lineTo(wx, wy);
       }
       ctx.stroke();
 
-      // Expanding concentric elliptical surface ripple rings
-      for (const r of this.surfaceRipples) {
-        const progress = r.age / r.maxAge;
-        const rx = 2 + progress * 11;
-        const ry = rx * 0.28;
-        const alpha = (1 - progress) * 0.85;
-        ctx.strokeStyle = `rgba(224, 254, 255, ${alpha.toFixed(2)})`;
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.ellipse(r.xOffset, surfaceY + 0.5, rx, ry, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      // Rising bubbles inside collected water
-      ctx.fillStyle = 'rgba(228, 254, 255, 0.72)';
-      for (const b of this.vesselBubbles) {
-        const by = -2 - b.progress * Math.max(2, waterH - 4);
-        if (by > surfaceY + 2) {
+      if (isVesselA) {
+        for (const r of this.surfaceRipples) {
+          const progress = r.age / r.maxAge;
+          const rx = 2 + progress * 11;
+          const ry = rx * 0.28;
+          ctx.strokeStyle = `rgba(224, 254, 255, ${((1 - progress) * 0.85).toFixed(2)})`;
+          ctx.lineWidth = 1.1;
           ctx.beginPath();
-          ctx.arc(b.offsetX, by, b.radius, 0, Math.PI * 2);
-          ctx.fill();
+          ctx.ellipse(r.xOffset, surfaceY + 0.5, rx, ry, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = 'rgba(228, 254, 255, 0.72)';
+        for (const b of this.vesselBubbles) {
+          const by = -2 - b.progress * Math.max(2, waterH - 4);
+          if (by > surfaceY + 2) {
+            ctx.beginPath();
+            ctx.arc(b.offsetX, by, b.radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       }
       ctx.restore();
     }
 
-    // Splash droplets on the water surface
-    for (const s of this.splashes) {
-      const alpha = (1 - s.life / s.maxLife) * 0.9;
-      ctx.fillStyle = `rgba(212, 254, 255, ${alpha.toFixed(2)})`;
+    // Target alignment guide line on VESSEL A
+    if (isVesselA && !this.isMatched) {
+      const targetY = -this.targetLevelB * maxWaterH;
+      ctx.save();
+      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = this.isInMatchZone() ? 'rgba(255, 232, 152, 0.95)' : 'rgba(230, 195, 135, 0.65)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.arc(s.xOffset - 30, s.yOffset + 7, s.radius, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(-13, targetY);
+      ctx.lineTo(13, targetY);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // Double-walled transparent glass outline & reflections
-    ctx.strokeStyle = this.isFull
-      ? 'rgba(242, 222, 162, 0.82)'
+    if (isVesselA) {
+      for (const s of this.splashes) {
+        const alpha = (1 - s.life / s.maxLife) * 0.9;
+        ctx.fillStyle = `rgba(212, 254, 255, ${alpha.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(s.xOffset, s.yOffset + 7, s.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Glass frame & reflections
+    ctx.strokeStyle = highlightGold
+      ? 'rgba(242, 222, 162, 0.92)'
       : 'rgba(186, 240, 252, 0.68)';
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = highlightGold ? 2 : 1.6;
     ctx.beginPath();
     ctx.roundRect(-14, -40, 28, 40, 5);
     ctx.stroke();
 
-    // Specular glass reflections
     ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
     ctx.fillRect(-11, -37, 3.2, 34);
-    ctx.fillStyle = 'rgba(210, 248, 255, 0.14)';
-    ctx.fillRect(8.5, -36, 1.8, 32);
 
-    // Brass graduation tick marks along glass
-    ctx.strokeStyle = 'rgba(242, 218, 172, 0.68)';
-    ctx.lineWidth = 1.1;
-    for (let t = 1; t <= 3; t++) {
-      const ty = -t * 9.5;
-      ctx.beginPath();
-      ctx.moveTo(-13, ty);
-      ctx.lineTo(-6.5, ty);
-      ctx.stroke();
-    }
-
-    // Brass base & open funnel crown
+    // Brass base & open/capped crown
     ctx.fillStyle = '#d9b06a';
     ctx.beginPath();
     ctx.roundRect(-16, -3, 32, 5, 2);
@@ -739,6 +849,34 @@ class WaterSiphon {
     ctx.lineTo(-14, -38);
     ctx.closePath();
     ctx.fill();
+
+    // Clear Vessel Label (VESSEL A / VESSEL B) & Percentage Pill below
+    const pct = Math.round(Math.max(0, Math.min(1, level)) * 100);
+    ctx.font = '700 8.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    // Label tag
+    ctx.fillStyle = highlightGold ? '#ffe8aa' : '#cfeaf7';
+    ctx.fillText(label, 0, 11);
+
+    // Numerical percentage pill
+    const pctText = `${pct}%`;
+    ctx.font = '700 9.5px system-ui, -apple-system, sans-serif';
+    const pw = 34;
+    const ph = 15;
+    ctx.fillStyle = 'rgba(7, 18, 34, 0.9)';
+    ctx.strokeStyle = highlightGold
+      ? 'rgba(240, 206, 134, 0.88)'
+      : (isVesselA && this.isOvershot ? 'rgba(255, 132, 114, 0.85)' : 'rgba(128, 232, 244, 0.55)');
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.roundRect(-pw * 0.5, 18, pw, ph, 999);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = highlightGold ? '#ffe8aa' : (isVesselA && this.isOvershot ? '#ffae9e' : '#aef6fc');
+    ctx.fillText(pctText, 0, 25.5);
 
     ctx.restore();
   }
@@ -760,34 +898,6 @@ class WaterSiphon {
     ctx.restore();
   }
 
-  _renderVesselNumericalReadout(ctx) {
-    const pct = this.getWaterPercent();
-    const label = this.isFull ? '100% FULL' : `${pct}%`;
-
-    ctx.save();
-    ctx.font = '700 10.5px system-ui, -apple-system, sans-serif';
-    const w = Math.max(36, ctx.measureText(label).width + 12);
-    const h = 18;
-    const rx = 30;
-    const ry = 16;
-
-    ctx.fillStyle = 'rgba(7, 18, 34, 0.88)';
-    ctx.strokeStyle = this.isFull
-      ? 'rgba(240, 206, 134, 0.85)'
-      : 'rgba(128, 232, 244, 0.55)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.roundRect(rx - w * 0.5, ry - h * 0.5, w, h, 999);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = this.isFull ? '#ffe8aa' : '#aef6fc';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, rx, ry + 0.5);
-    ctx.restore();
-  }
-
   _renderPrompt(ctx) {
     const showPrompt = this.isPlayerNear || this.statusFlashTimer > 0;
     if (!showPrompt) {
@@ -799,10 +909,16 @@ class WaterSiphon {
     let label;
     if (this.statusFlashTimer > 0) {
       label = this.statusMessage;
-    } else if (this.isFull) {
-      label = 'VESSEL FULL · 100%';
+    } else if (this.isMatched) {
+      label = `MATCHED (${this.getTargetPercent()}%) · OPEN GATE`;
+    } else if (this.isOvershot) {
+      label = '[E] DRAIN VESSEL A';
+    } else if (this.isActive && this.isInMatchZone()) {
+      label = `[E] PAUSE TO MATCH (${this.getTargetPercent()}%)!`;
     } else {
-      label = this.isActive ? '[E] PAUSE SIPHON' : '[E] ACTIVATE SIPHON';
+      label = this.isActive
+        ? `[E] PAUSE AT ${this.getTargetPercent()}%`
+        : `[E] FILL VESSEL A (${this.getTargetPercent()}%)`;
     }
 
     ctx.save();
@@ -811,17 +927,19 @@ class WaterSiphon {
     const boxW = textWidth + 24;
     const boxH = 24;
 
-    ctx.fillStyle = 'rgba(7, 18, 34, 0.88)';
-    ctx.strokeStyle = this.isFull
-      ? 'rgba(240, 206, 134, 0.88)'
-      : (this.isActive ? 'rgba(128, 244, 250, 0.82)' : 'rgba(230, 195, 135, 0.78)');
+    ctx.fillStyle = 'rgba(7, 18, 34, 0.9)';
+    ctx.strokeStyle = this.isMatched || (this.isActive && this.isInMatchZone())
+      ? 'rgba(240, 206, 134, 0.92)'
+      : (this.isOvershot ? 'rgba(255, 132, 114, 0.88)' : 'rgba(128, 244, 250, 0.82)');
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.roundRect(-boxW * 0.5, py - boxH * 0.5, boxW, boxH, 999);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = this.isFull ? '#ffe8aa' : (this.isActive ? '#a8f8fd' : '#f4e2bc');
+    ctx.fillStyle = this.isMatched || (this.isActive && this.isInMatchZone())
+      ? '#ffe8aa'
+      : (this.isOvershot ? '#ffb2a4' : '#a8f8fd');
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(label, 0, py + 0.5);

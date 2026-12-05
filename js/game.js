@@ -2,7 +2,7 @@
 
 /**
  * HARPOON CLEPSYDRA
- * Core canvas initialization, responsive viewport scaling, scene state, and game loop.
+ * Core canvas initialization, responsive viewport scaling, Level 1 state machine, and game loop.
  */
 class GameEngine {
   /**
@@ -30,22 +30,76 @@ class GameEngine {
     this.maxDeltaTime = 0.1;
 
     this.scene = 'title';
+    this.levelStatus = 'idle'; // 'idle' | 'intro' | 'playing' | 'failed' | 'completed'
     this.isInstructionsOpen = false;
+
+    this.maxLives = 3;
+    this.lives = this.maxLives;
+    this.levelDuration = 120;
+    this.timeRemaining = this.levelDuration;
+
     this.sound = new SoundManager();
     this.skyEnvironment = new SkyEnvironment();
+
     this.waterSiphon = new WaterSiphon({
+      targetLevelB: 0.6,
       onDropletImpact: (fillLevel) => this.sound.playDroplet(fillLevel),
-      onVesselFull: () => this.sound.playVesselFull(),
+      onVesselsMatched: () => {
+        this.sound.playVesselFull();
+        this.completeObjectiveStep(2, '✓ Step 2 complete! Open the Gate.');
+        this._showActionFeedback('Vessels matched at 60%! Head right to open the Gate.');
+      },
+      onErrorFeedback: (msg) => {
+        this.sound.playError();
+        this._showActionFeedback(msg);
+      },
     });
-    this.player = new Player();
+
+    this.level1 = new LevelOne({
+      onGateOpened: () => {
+        this.sound.playGateOpen();
+        this.completeObjectiveStep(3, '✓ Step 3 complete! Cross the docks.');
+        this._showActionFeedback('Gate opened! Jump across the floating docks.');
+      },
+      onBridgeBuilt: () => {
+        this.sound.playBridgeLock();
+        this.completeObjectiveStep(4, '✓ Step 4 complete! Reach the Exit.');
+        this._showActionFeedback('Opposite polarities paired (+ ↔ −)! Bridge stabilized.');
+      },
+      onExitReached: () => {
+        this.completeLevel();
+      },
+      onHazardHit: (msg) => {
+        this._handlePlayerDamage(msg, false);
+      },
+      onErrorFeedback: (msg) => {
+        this.sound.playError();
+        this._showActionFeedback(msg);
+      },
+    });
+
+    this.player = new Player({
+      dockOffsetX: 165,
+      onAbyssFall: (platforms) => {
+        this._handlePlayerDamage('Fell off the floating docks! -1 Life', true, platforms);
+      },
+    });
 
     this._lastSiphonActive = null;
     this._lastSiphonNear = null;
-    this._lastSiphonFull = null;
-    this._lastWaterPercent = null;
+    this._lastSiphonMatched = null;
+    this._lastSiphonOvershot = null;
+    this._lastWaterText = null;
+    this._lastLives = null;
+    this._lastTimerText = null;
+    this._lastHintText = null;
+
     this.completedSteps = [false, false, false, false, false];
     this.currentObjectiveStep = 1;
     this._objectiveFeedbackTimer = 0;
+    this._actionFeedbackTimer = 0;
+    this._actionFeedbackText = '';
+    this._damageFlashTimer = 0;
     this._touchCleanups = [];
 
     this.ui = {
@@ -53,11 +107,32 @@ class GameEngine {
       titleScreen: uiRefs.titleScreen || null,
       gameplayScreen: uiRefs.gameplayScreen || null,
       howToPlayPanel: uiRefs.howToPlayPanel || null,
+      levelIntroPanel: uiRefs.levelIntroPanel || null,
+      levelFailedPanel: uiRefs.levelFailedPanel || null,
+      levelCompletePanel: uiRefs.levelCompletePanel || null,
       startBtn: uiRefs.startBtn || null,
       instructionsBtn: uiRefs.instructionsBtn || null,
       closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
+      beginLevelBtn: uiRefs.beginLevelBtn || null,
+      introTitleBtn: uiRefs.introTitleBtn || null,
+      retryLevelBtn: uiRefs.retryLevelBtn || null,
+      failTitleBtn: uiRefs.failTitleBtn || null,
+      continueNextLevelBtn: uiRefs.continueNextLevelBtn || null,
+      replayLevelBtn: uiRefs.replayLevelBtn || null,
+      successTitleBtn: uiRefs.successTitleBtn || null,
+      continueNotice: uiRefs.continueNotice || null,
+      failReasonText: uiRefs.failReasonText || null,
+      failStepsStat: uiRefs.failStepsStat || null,
+      failTimeStat: uiRefs.failTimeStat || null,
+      successLivesStat: uiRefs.successLivesStat || null,
+      successTimeStat: uiRefs.successTimeStat || null,
       gameplayGuideBtn: uiRefs.gameplayGuideBtn || null,
       returnTitleBtn: uiRefs.returnTitleBtn || null,
+      livesIndicator: uiRefs.livesIndicator || null,
+      livesHearts: uiRefs.livesHearts || null,
+      livesValue: uiRefs.livesValue || null,
+      timerIndicator: uiRefs.timerIndicator || null,
+      timerValue: uiRefs.timerValue || null,
       waterLevelIndicator: uiRefs.waterLevelIndicator || null,
       waterLevelBar: uiRefs.waterLevelBar || null,
       waterLevelValue: uiRefs.waterLevelValue || null,
@@ -67,6 +142,7 @@ class GameEngine {
       objectiveProgressPill: uiRefs.objectiveProgressPill || null,
       objectiveFeedback: uiRefs.objectiveFeedback || null,
       objectiveSteps: uiRefs.objectiveSteps || [],
+      gameplayHintText: uiRefs.gameplayHintText || null,
       touchLeftBtn: uiRefs.touchLeftBtn || null,
       touchRightBtn: uiRefs.touchRightBtn || null,
       touchJumpBtn: uiRefs.touchJumpBtn || null,
@@ -81,9 +157,13 @@ class GameEngine {
     this._onKeyDown = this._handleKeyDown.bind(this);
     this._onKeyUp = this._handleKeyUp.bind(this);
     this._onWindowBlur = this._handleWindowBlur.bind(this);
+
     this._onStartClick = () => this.startGame();
     this._onInstructionsClick = () => this.openInstructions();
     this._onCloseInstructionsClick = () => this.closeInstructions();
+    this._onBeginLevelClick = () => this.beginLevel();
+    this._onRetryLevelClick = () => this.retryLevel();
+    this._onContinueClick = () => this.handleContinueNextLevel();
     this._onReturnTitleClick = () => this.returnToTitle();
     this._onChecklistToggleClick = () => this.toggleChecklist();
     this._onInteractClick = () => this.handleInteract();
@@ -121,23 +201,25 @@ class GameEngine {
   }
 
   _bindMenuControls() {
-    if (this.ui.startBtn) {
-      this.ui.startBtn.addEventListener('click', this._onStartClick);
-    }
-    if (this.ui.instructionsBtn) {
-      this.ui.instructionsBtn.addEventListener('click', this._onInstructionsClick);
-    }
-    if (this.ui.closeInstructionsBtn) {
-      this.ui.closeInstructionsBtn.addEventListener('click', this._onCloseInstructionsClick);
-    }
-    if (this.ui.gameplayGuideBtn) {
-      this.ui.gameplayGuideBtn.addEventListener('click', this._onInstructionsClick);
-    }
-    if (this.ui.checklistToggleBtn) {
-      this.ui.checklistToggleBtn.addEventListener('click', this._onChecklistToggleClick);
-    }
-    if (this.ui.returnTitleBtn) {
-      this.ui.returnTitleBtn.addEventListener('click', this._onReturnTitleClick);
+    const clickMap = [
+      [this.ui.startBtn, this._onStartClick],
+      [this.ui.instructionsBtn, this._onInstructionsClick],
+      [this.ui.closeInstructionsBtn, this._onCloseInstructionsClick],
+      [this.ui.beginLevelBtn, this._onBeginLevelClick],
+      [this.ui.introTitleBtn, this._onReturnTitleClick],
+      [this.ui.retryLevelBtn, this._onRetryLevelClick],
+      [this.ui.failTitleBtn, this._onReturnTitleClick],
+      [this.ui.continueNextLevelBtn, this._onContinueClick],
+      [this.ui.replayLevelBtn, this._onRetryLevelClick],
+      [this.ui.successTitleBtn, this._onReturnTitleClick],
+      [this.ui.gameplayGuideBtn, this._onInstructionsClick],
+      [this.ui.checklistToggleBtn, this._onChecklistToggleClick],
+      [this.ui.returnTitleBtn, this._onReturnTitleClick],
+    ];
+    for (const [el, handler] of clickMap) {
+      if (el) {
+        el.addEventListener('click', handler);
+      }
     }
     if (this.ui.howToPlayPanel) {
       this.ui.howToPlayPanel.addEventListener('click', this._onBackdropClick);
@@ -167,7 +249,7 @@ class GameEngine {
 
     const press = (event) => {
       event.preventDefault();
-      if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
+      if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
         return;
       }
       button.classList.add('is-pressed');
@@ -206,18 +288,59 @@ class GameEngine {
   }
 
   /**
-   * Trigger interaction with nearby dock machinery (Water Siphon).
+   * Reset all Level 1 entities, lives, timer, and objective steps.
+   */
+  resetLevelOne() {
+    this.lives = this.maxLives;
+    this.timeRemaining = this.levelDuration;
+    this.completedSteps = [false, false, false, false, false];
+    this.currentObjectiveStep = 1;
+    this._objectiveFeedbackTimer = 0;
+    this._actionFeedbackTimer = 0;
+    this._actionFeedbackText = '';
+    this._damageFlashTimer = 0;
+
+    if (this.ui.objectiveFeedback) {
+      this.ui.objectiveFeedback.hidden = true;
+    }
+    if (this.ui.continueNotice) {
+      this.ui.continueNotice.hidden = true;
+    }
+
+    this.waterSiphon.reset();
+    this.level1.reset();
+    const platforms = this.skyEnvironment.getPlatforms(this.elapsedTime);
+    this.player.clearInput();
+    this.player.invulnerabilityTimer = 0;
+    this.player.isInvulnerable = false;
+    this.player.respawnOnDock(platforms);
+
+    this._lastSiphonActive = null;
+    this._lastSiphonNear = null;
+    this._lastSiphonMatched = null;
+    this._lastSiphonOvershot = null;
+    this._lastWaterText = null;
+    this._lastLives = null;
+    this._lastTimerText = null;
+    this._lastHintText = null;
+
+    this._syncObjectiveHUD();
+    this._syncInteractionUI();
+  }
+
+  /**
+   * Trigger interaction with the closest nearby interactive object (Siphon, Gate, or Polarity Block).
    */
   handleInteract() {
-    if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
+    if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
       return;
     }
     this.sound.unlock();
-    const result = this.waterSiphon.tryInteract();
-    if (result.toggled) {
-      this.sound.playSiphonToggle(result.active);
-    } else if (result.full && result.inRange) {
-      this.sound.playVesselFull();
+    const outcome = this.level1.tryInteract(this.player, this.waterSiphon);
+    if (outcome.handled && outcome.kind === 'siphon' && outcome.result) {
+      if (outcome.result.toggled && !outcome.result.overshot) {
+        this.sound.playSiphonToggle(outcome.result.active);
+      }
     }
     this._syncInteractionUI();
   }
@@ -234,8 +357,8 @@ class GameEngine {
 
     const isTitle = nextScene === 'title';
     this.player.clearInput();
-    this.player.canMove = !isTitle;
     this._clearTouchPressedStates();
+    this.player.canMove = !isTitle && this.levelStatus === 'playing';
 
     if (!isTitle && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -244,12 +367,66 @@ class GameEngine {
     this._toggleOverlay(this.ui.titleScreen, isTitle);
     this._toggleOverlay(this.ui.gameplayScreen, !isTitle);
 
+    if (isTitle) {
+      this.levelStatus = 'idle';
+      this._setModalOpen(this.ui.levelIntroPanel, false);
+      this._setModalOpen(this.ui.levelFailedPanel, false);
+      this._setModalOpen(this.ui.levelCompletePanel, false);
+    }
+
     if (!isTitle && this.isInstructionsOpen) {
       this.closeInstructions();
     }
 
     this._syncInteractionUI();
     window.requestAnimationFrame(() => this.resize());
+  }
+
+  _setModalOpen(panel, open) {
+    if (!panel) {
+      return;
+    }
+    if (open) {
+      panel.hidden = false;
+      panel.setAttribute('aria-hidden', 'false');
+      window.requestAnimationFrame(() => {
+        panel.classList.add('is-open');
+      });
+    } else {
+      panel.classList.remove('is-open');
+      panel.hidden = true;
+      panel.setAttribute('aria-hidden', 'true');
+    }
+  }
+
+  _showActionFeedback(message) {
+    this._actionFeedbackText = message;
+    this._actionFeedbackTimer = 2.6;
+  }
+
+  _handlePlayerDamage(reason, fellIntoAbyss, platforms) {
+    if (this.levelStatus !== 'playing') {
+      return;
+    }
+    this.lives = Math.max(0, this.lives - 1);
+    this._damageFlashTimer = 0.7;
+    this.sound.playDamage();
+    this._showActionFeedback(reason);
+
+    if (this.lives <= 0) {
+      this.failLevel(reason);
+      return;
+    }
+
+    this.player.triggerInvulnerability(1.6);
+    if (fellIntoAbyss) {
+      this.player.respawnAtLastSafe(platforms);
+    } else {
+      this.player.vy = -240;
+      this.player.isGrounded = false;
+      this.player.groundedPlatformId = null;
+    }
+    this._syncInteractionUI();
   }
 
   /**
@@ -328,70 +505,240 @@ class GameEngine {
     element.classList.toggle('is-active', visible);
   }
 
+  _formatTimer(seconds) {
+    const clamped = Math.max(0, Math.ceil(seconds));
+    const mins = Math.floor(clamped / 60);
+    const secs = clamped % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
+  _computeContextualHint() {
+    if (this._actionFeedbackTimer > 0 && this._actionFeedbackText) {
+      return this._actionFeedbackText;
+    }
+    if (!this.completedSteps[0]) {
+      return 'Step 1: Walk left to the Water Siphon and press E (or INTERACT) to start flow.';
+    }
+    if (!this.completedSteps[1]) {
+      if (this.waterSiphon.isOvershot) {
+        return 'Overshot 60%! Press E (or INTERACT) to drain VESSEL A and try again.';
+      }
+      if (this.waterSiphon.isInMatchZone()) {
+        return 'Match zone reached (60%)! Press E (or INTERACT) now to lock the match!';
+      }
+      return 'Step 2: Watch VESSEL A fill and press E (or INTERACT) at 60% to match VESSEL B.';
+    }
+    if (!this.completedSteps[2]) {
+      return 'Step 3: Walk right to the Gate on the pier and press E (or INTERACT) to open it.';
+    }
+    if (!this.completedSteps[3]) {
+      return 'Step 4: Jump across the docks (avoid taut cables!) and flip Block − to + with E / INTERACT.';
+    }
+    return 'Step 5: Cross the stabilized sky bridge and step into the EXIT portal!';
+  }
+
   _syncInteractionUI() {
     const active = this.waterSiphon.isActive;
-    const near = this.waterSiphon.isPlayerNear;
-    const full = this.waterSiphon.isFull;
+    const matched = this.waterSiphon.isMatched;
+    const overshot = this.waterSiphon.isOvershot;
+    const nearAny = this.level1.hasNearbyInteraction(this.waterSiphon);
     const waterPct = this.waterSiphon.getWaterPercent();
+    const targetPct = this.waterSiphon.getTargetPercent();
+    const waterText = `${waterPct}% / ${targetPct}%`;
 
-    if (this._lastWaterPercent !== waterPct || this._lastSiphonFull !== full) {
+    if (this._lastWaterText !== waterText || this._lastSiphonMatched !== matched) {
       if (this.ui.waterLevelIndicator) {
-        this.ui.waterLevelIndicator.dataset.full = String(full);
+        this.ui.waterLevelIndicator.dataset.full = String(matched);
       }
       if (this.ui.waterLevelBar) {
         this.ui.waterLevelBar.style.width = `${waterPct}%`;
       }
       if (this.ui.waterLevelValue) {
-        this.ui.waterLevelValue.textContent = `${waterPct}%`;
+        this.ui.waterLevelValue.textContent = waterText;
       }
     }
 
-    if (this.ui.siphonStatusPill && (this._lastSiphonActive !== active || this._lastSiphonFull !== full)) {
+    if (
+      this.ui.siphonStatusPill &&
+      (this._lastSiphonActive !== active ||
+        this._lastSiphonMatched !== matched ||
+        this._lastSiphonOvershot !== overshot)
+    ) {
       this.ui.siphonStatusPill.dataset.active = String(active);
-      this.ui.siphonStatusPill.dataset.full = String(full);
-      this.ui.siphonStatusPill.textContent = full
-        ? 'VESSEL FULL'
-        : (active ? 'SIPHON: FLOWING' : 'SIPHON: IDLE');
+      this.ui.siphonStatusPill.dataset.full = String(matched);
+      this.ui.siphonStatusPill.textContent = matched
+        ? 'VESSELS MATCHED'
+        : (overshot ? 'SIPHON: OVERSHOT' : (active ? 'SIPHON: FLOWING' : 'SIPHON: IDLE'));
     }
 
     if (this.ui.touchInteractBtn) {
-      if (this._lastSiphonNear !== near) {
-        this.ui.touchInteractBtn.classList.toggle('is-in-range', near);
+      if (this._lastSiphonNear !== nearAny) {
+        this.ui.touchInteractBtn.classList.toggle('is-in-range', nearAny);
       }
       if (this._lastSiphonActive !== active) {
         this.ui.touchInteractBtn.classList.toggle('is-active', active);
       }
-      if (this._lastSiphonFull !== full) {
-        this.ui.touchInteractBtn.dataset.full = String(full);
-        this.ui.touchInteractBtn.textContent = full ? 'FULL' : 'INTERACT';
+    }
+
+    if (this._lastLives !== this.lives) {
+      if (this.ui.livesHearts) {
+        this.ui.livesHearts.textContent = '♥'.repeat(this.lives) + '♡'.repeat(this.maxLives - this.lives);
+      }
+      if (this.ui.livesValue) {
+        this.ui.livesValue.textContent = String(this.lives);
+      }
+    }
+    if (this.ui.livesIndicator) {
+      this.ui.livesIndicator.dataset.damaged = String(this._damageFlashTimer > 0);
+    }
+
+    const timerText = this._formatTimer(this.timeRemaining);
+    if (this._lastTimerText !== timerText) {
+      if (this.ui.timerValue) {
+        this.ui.timerValue.textContent = timerText;
+      }
+      if (this.ui.timerIndicator) {
+        this.ui.timerIndicator.dataset.urgent = String(this.timeRemaining <= 20);
       }
     }
 
-    this._lastSiphonActive = active;
-    this._lastSiphonNear = near;
-    this._lastSiphonFull = full;
-    this._lastWaterPercent = waterPct;
-
-    if (active || this.waterSiphon.targetFillLevel > 0) {
-      this.completeObjectiveStep(1, '✓ Step 1 complete! Fill the vessel.');
+    const hintText = this._computeContextualHint();
+    if (this.ui.gameplayHintText && this._lastHintText !== hintText) {
+      this.ui.gameplayHintText.textContent = hintText;
+      this._lastHintText = hintText;
     }
-    if (full) {
-      this.completeObjectiveStep(2, '✓ Step 2 complete! Vessel filled (100%).');
+
+    this._lastSiphonActive = active;
+    this._lastSiphonNear = nearAny;
+    this._lastSiphonMatched = matched;
+    this._lastSiphonOvershot = overshot;
+    this._lastWaterText = waterText;
+    this._lastLives = this.lives;
+    this._lastTimerText = timerText;
+
+    if (active || this.waterSiphon.targetFillLevel > 0 || matched) {
+      this.completeObjectiveStep(1, '✓ Step 1 complete! Match VESSEL A to 60%.');
     }
     this._syncObjectiveHUD();
   }
 
   /**
-   * Transition from the title screen to the main gameplay scene.
+   * Transition from Title Screen into Level 1 Introduction card.
    */
   startGame() {
     this.sound.unlock();
     this.closeInstructions();
+    this.resetLevelOne();
+    this.levelStatus = 'intro';
     this.setScene('gameplay');
+    this._setModalOpen(this.ui.levelFailedPanel, false);
+    this._setModalOpen(this.ui.levelCompletePanel, false);
+    this._setModalOpen(this.ui.levelIntroPanel, true);
   }
 
   /**
-   * Return from the gameplay scene to the title screen.
+   * Begin active Level 1 gameplay from the Introduction card.
+   */
+  beginLevel() {
+    this.sound.unlock();
+    this._setModalOpen(this.ui.levelIntroPanel, false);
+    this.levelStatus = 'playing';
+    this.player.canMove = true;
+    this.player.clearInput();
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
+
+  /**
+   * Retry Level 1 immediately from Failure or Success screens.
+   */
+  retryLevel() {
+    this.sound.unlock();
+    this._setModalOpen(this.ui.levelFailedPanel, false);
+    this._setModalOpen(this.ui.levelCompletePanel, false);
+    this.resetLevelOne();
+    this.levelStatus = 'playing';
+    this.player.canMove = true;
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+  }
+
+  /**
+   * End Level 1 with failure screen and retry option.
+   * @param {string} reason
+   */
+  failLevel(reason) {
+    if (this.levelStatus === 'failed' || this.levelStatus === 'completed') {
+      return;
+    }
+    this.levelStatus = 'failed';
+    this.player.canMove = false;
+    this.player.clearInput();
+    this._clearTouchPressedStates();
+
+    const doneCount = this.completedSteps.filter(Boolean).length;
+    if (this.ui.failReasonText) {
+      this.ui.failReasonText.textContent = reason || 'Level 1 failed. Try again!';
+    }
+    if (this.ui.failStepsStat) {
+      this.ui.failStepsStat.textContent = `${doneCount} / 5`;
+    }
+    if (this.ui.failTimeStat) {
+      this.ui.failTimeStat.textContent = this._formatTimer(this.timeRemaining);
+    }
+
+    this._setModalOpen(this.ui.levelFailedPanel, true);
+  }
+
+  /**
+   * Complete Level 1 only after all objectives are done and open the Success screen.
+   */
+  completeLevel() {
+    if (this.levelStatus !== 'playing') {
+      return;
+    }
+    const prereqsDone =
+      this.waterSiphon.isMatched &&
+      this.level1.gateOpen &&
+      this.level1.bridgeStable;
+    if (!prereqsDone) {
+      return;
+    }
+
+    this.completeObjectiveStep(5, '✓ Level 1 complete!');
+    this.levelStatus = 'completed';
+    this.player.canMove = false;
+    this.player.clearInput();
+    this._clearTouchPressedStates();
+    this.sound.playLevelComplete();
+
+    if (this.ui.successLivesStat) {
+      this.ui.successLivesStat.textContent = `${this.lives} / ${this.maxLives}`;
+    }
+    if (this.ui.successTimeStat) {
+      this.ui.successTimeStat.textContent = this._formatTimer(this.timeRemaining);
+    }
+    if (this.ui.continueNotice) {
+      this.ui.continueNotice.hidden = true;
+    }
+
+    this._setModalOpen(this.ui.levelCompletePanel, true);
+  }
+
+  /**
+   * Handle Continue button for future Level 2 progression without implementing Level 2 yet.
+   */
+  handleContinueNextLevel() {
+    this.sound.playGateOpen();
+    if (this.ui.continueNotice) {
+      this.ui.continueNotice.hidden = false;
+    }
+  }
+
+  /**
+   * Return from gameplay/modals to the title screen.
    */
   returnToTitle() {
     this.setScene('title');
@@ -415,13 +762,7 @@ class GameEngine {
       }
     }
 
-    this.ui.howToPlayPanel.hidden = false;
-    this.ui.howToPlayPanel.setAttribute('aria-hidden', 'false');
-    window.requestAnimationFrame(() => {
-      if (this.ui.howToPlayPanel) {
-        this.ui.howToPlayPanel.classList.add('is-open');
-      }
-    });
+    this._setModalOpen(this.ui.howToPlayPanel, true);
     if (this.ui.instructionsBtn) {
       this.ui.instructionsBtn.setAttribute('aria-expanded', 'true');
     }
@@ -435,9 +776,7 @@ class GameEngine {
       return;
     }
     this.isInstructionsOpen = false;
-    this.ui.howToPlayPanel.classList.remove('is-open');
-    this.ui.howToPlayPanel.hidden = true;
-    this.ui.howToPlayPanel.setAttribute('aria-hidden', 'true');
+    this._setModalOpen(this.ui.howToPlayPanel, false);
     if (this.ui.instructionsBtn) {
       this.ui.instructionsBtn.setAttribute('aria-expanded', 'false');
     }
@@ -506,23 +845,25 @@ class GameEngine {
     pointerTarget.removeEventListener('pointermove', this._onPointerMove);
     pointerTarget.removeEventListener('pointerleave', this._onPointerLeave);
 
-    if (this.ui.startBtn) {
-      this.ui.startBtn.removeEventListener('click', this._onStartClick);
-    }
-    if (this.ui.instructionsBtn) {
-      this.ui.instructionsBtn.removeEventListener('click', this._onInstructionsClick);
-    }
-    if (this.ui.closeInstructionsBtn) {
-      this.ui.closeInstructionsBtn.removeEventListener('click', this._onCloseInstructionsClick);
-    }
-    if (this.ui.gameplayGuideBtn) {
-      this.ui.gameplayGuideBtn.removeEventListener('click', this._onInstructionsClick);
-    }
-    if (this.ui.checklistToggleBtn) {
-      this.ui.checklistToggleBtn.removeEventListener('click', this._onChecklistToggleClick);
-    }
-    if (this.ui.returnTitleBtn) {
-      this.ui.returnTitleBtn.removeEventListener('click', this._onReturnTitleClick);
+    const clickMap = [
+      [this.ui.startBtn, this._onStartClick],
+      [this.ui.instructionsBtn, this._onInstructionsClick],
+      [this.ui.closeInstructionsBtn, this._onCloseInstructionsClick],
+      [this.ui.beginLevelBtn, this._onBeginLevelClick],
+      [this.ui.introTitleBtn, this._onReturnTitleClick],
+      [this.ui.retryLevelBtn, this._onRetryLevelClick],
+      [this.ui.failTitleBtn, this._onReturnTitleClick],
+      [this.ui.continueNextLevelBtn, this._onContinueClick],
+      [this.ui.replayLevelBtn, this._onRetryLevelClick],
+      [this.ui.successTitleBtn, this._onReturnTitleClick],
+      [this.ui.gameplayGuideBtn, this._onInstructionsClick],
+      [this.ui.checklistToggleBtn, this._onChecklistToggleClick],
+      [this.ui.returnTitleBtn, this._onReturnTitleClick],
+    ];
+    for (const [el, handler] of clickMap) {
+      if (el) {
+        el.removeEventListener('click', handler);
+      }
     }
     if (this.ui.howToPlayPanel) {
       this.ui.howToPlayPanel.removeEventListener('click', this._onBackdropClick);
@@ -547,7 +888,7 @@ class GameEngine {
       return;
     }
 
-    if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
+    if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
       return;
     }
 
@@ -630,18 +971,32 @@ class GameEngine {
   }
 
   /**
-   * Advance sky environment, player physics, and water siphon simulation.
+   * Advance sky environment, Level 1 timer, player physics, siphon, and puzzle objects.
    * @param {number} dt Delta time in seconds.
    */
   update(dt) {
     this.elapsedTime += dt;
     this.skyEnvironment.update(dt, this.elapsedTime);
 
-    const platforms = this.skyEnvironment.getPlatforms(this.elapsedTime);
+    const basePlatforms = this.skyEnvironment.getPlatforms(this.elapsedTime);
     const dockAnchor = this.skyEnvironment.getHeroDockAnchor(this.elapsedTime);
 
-    this.player.update(dt, platforms, this.virtualWidth, this.virtualHeight);
-    this.waterSiphon.update(dt, dockAnchor, this.player);
+    if (this.scene === 'gameplay' && this.levelStatus === 'playing' && !this.isInstructionsOpen) {
+      this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+      if (this.timeRemaining <= 0) {
+        this.failLevel('Time expired! The Clepsydra sands ran dry.');
+      }
+
+      const activePlatforms = this.level1.getActivePlatforms(basePlatforms);
+      this.player.update(dt, activePlatforms, this.virtualWidth, this.virtualHeight);
+      this.level1.enforceGateBarrier(this.player);
+      this.waterSiphon.update(dt, dockAnchor, this.player);
+      this.level1.update(dt, basePlatforms, this.player, this.waterSiphon);
+    } else {
+      // Keep dock synchronization smoothly aligned while paused in intro/guide/end modals
+      this.waterSiphon.update(0, dockAnchor, this.player);
+      this.level1.update(0, basePlatforms, this.player, this.waterSiphon);
+    }
 
     if (this._objectiveFeedbackTimer > 0) {
       this._objectiveFeedbackTimer = Math.max(0, this._objectiveFeedbackTimer - dt);
@@ -649,12 +1004,20 @@ class GameEngine {
         this.ui.objectiveFeedback.hidden = true;
       }
     }
+    if (this._actionFeedbackTimer > 0) {
+      this._actionFeedbackTimer = Math.max(0, this._actionFeedbackTimer - dt);
+    }
+    if (this._damageFlashTimer > 0) {
+      this._damageFlashTimer = Math.max(0, this._damageFlashTimer - dt);
+    }
 
-    this._syncInteractionUI();
+    if (this.scene === 'gameplay') {
+      this._syncInteractionUI();
+    }
   }
 
   /**
-   * Render the sky-whale cloud dock environment and active scene entities.
+   * Render the sky-whale cloud dock environment and active Level 1 entities.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
@@ -670,7 +1033,7 @@ class GameEngine {
 
     let offsetX = (width - scaledWidth) * 0.5;
     if (this.scene === 'gameplay' && scaledWidth > width + 1) {
-      const focusX = Math.max(245, this.player.x + 20);
+      const focusX = Math.max(225, this.player.x + 20);
       offsetX = Math.max(minOffsetX, Math.min(0, width * 0.5 - focusX * scale));
     }
     const offsetY = (height - scaledHeight) * 0.5;
@@ -684,6 +1047,7 @@ class GameEngine {
       this._renderTitleBackdropMotif(ctx, virtualWidth, virtualHeight);
     } else if (this.scene === 'gameplay') {
       this.waterSiphon.render(ctx);
+      this.level1.render(ctx);
       this.player.render(ctx);
     }
 
@@ -733,11 +1097,32 @@ document.addEventListener('DOMContentLoaded', () => {
     titleScreen: document.getElementById('title-screen'),
     gameplayScreen: document.getElementById('gameplay-screen'),
     howToPlayPanel: document.getElementById('how-to-play-panel'),
+    levelIntroPanel: document.getElementById('level-intro-panel'),
+    levelFailedPanel: document.getElementById('level-failed-panel'),
+    levelCompletePanel: document.getElementById('level-complete-panel'),
     startBtn: document.getElementById('start-game-btn'),
     instructionsBtn: document.getElementById('instructions-btn'),
     closeInstructionsBtn: document.getElementById('close-instructions-btn'),
+    beginLevelBtn: document.getElementById('begin-level-btn'),
+    introTitleBtn: document.getElementById('intro-title-btn'),
+    retryLevelBtn: document.getElementById('retry-level-btn'),
+    failTitleBtn: document.getElementById('fail-title-btn'),
+    continueNextLevelBtn: document.getElementById('continue-next-level-btn'),
+    replayLevelBtn: document.getElementById('replay-level-btn'),
+    successTitleBtn: document.getElementById('success-title-btn'),
+    continueNotice: document.getElementById('continue-notice'),
+    failReasonText: document.getElementById('fail-reason-text'),
+    failStepsStat: document.getElementById('fail-steps-stat'),
+    failTimeStat: document.getElementById('fail-time-stat'),
+    successLivesStat: document.getElementById('success-lives-stat'),
+    successTimeStat: document.getElementById('success-time-stat'),
     gameplayGuideBtn: document.getElementById('gameplay-guide-btn'),
     returnTitleBtn: document.getElementById('return-title-btn'),
+    livesIndicator: document.getElementById('lives-indicator'),
+    livesHearts: document.getElementById('lives-hearts'),
+    livesValue: document.getElementById('lives-value'),
+    timerIndicator: document.getElementById('timer-indicator'),
+    timerValue: document.getElementById('timer-value'),
     waterLevelIndicator: document.getElementById('water-level-indicator'),
     waterLevelBar: document.getElementById('water-level-bar'),
     waterLevelValue: document.getElementById('water-level-value'),
@@ -753,6 +1138,7 @@ document.addEventListener('DOMContentLoaded', () => {
       document.getElementById('obj-step-4'),
       document.getElementById('obj-step-5'),
     ],
+    gameplayHintText: document.getElementById('gameplay-hint-text'),
     touchLeftBtn: document.getElementById('touch-left-btn'),
     touchRightBtn: document.getElementById('touch-right-btn'),
     touchJumpBtn: document.getElementById('touch-jump-btn'),
@@ -764,6 +1150,7 @@ document.addEventListener('DOMContentLoaded', () => {
     engine,
     player: engine.player,
     waterSiphon: engine.waterSiphon,
+    level1: engine.level1,
     sound: engine.sound,
   };
 });

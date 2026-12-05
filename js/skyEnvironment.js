@@ -870,16 +870,9 @@ class SkyEnvironment {
       {
         id: 'step-2',
         variant: 'stone',
-        x: 780 + p.x,
-        y: 532 + p.y + Math.sin(elapsedTime * 0.78 + 3.5) * 3.5,
+        x: 775 + p.x,
+        y: 524 + p.y + Math.sin(elapsedTime * 0.78 + 3.5) * 3.5,
         halfWidth: 73,
-      },
-      {
-        id: 'step-3',
-        variant: 'timber',
-        x: 970 + p.x,
-        y: 504 + p.y + Math.sin(elapsedTime * 0.82 + 5.1) * 3.0,
-        halfWidth: 61,
       },
     ];
   }
@@ -994,10 +987,10 @@ class SkyEnvironment {
         ctx.roundRect(-hw, -2, hw * 2, 10, 4);
         ctx.fill();
 
-        // Small warm beacon post at right edge
+        // Small warm beacon post at left edge (keeps right edge clear for polarity block)
         ctx.fillStyle = '#4e372a';
-        ctx.fillRect(hw - 16, -24, 4, 23);
-        this._renderLanternGlow(ctx, hw - 14, -26, 20, 'rgba(255, 202, 124, 0.85)', elapsedTime);
+        ctx.fillRect(-hw + 12, -24, 4, 23);
+        this._renderLanternGlow(ctx, -hw + 14, -26, 20, 'rgba(255, 202, 124, 0.85)', elapsedTime);
       }
 
       ctx.restore();

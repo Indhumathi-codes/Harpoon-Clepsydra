@@ -126,4 +126,105 @@ class SoundManager {
       osc.stop(start + 0.58);
     });
   }
+
+  /**
+   * Play brass/aqua gate unlock chime.
+   */
+  playGateOpen() {
+    this._playArpeggio([392.0, 523.25, 659.25], 0.06, 0.065, 'triangle');
+  }
+
+  /**
+   * Play magnetic polarity-bridge lock chime.
+   */
+  playBridgeLock() {
+    this._playArpeggio([440.0, 554.37, 659.25, 880.0], 0.055, 0.065, 'sine');
+  }
+
+  /**
+   * Play triumphant fanfare when completing Level 1.
+   */
+  playLevelComplete() {
+    this._playArpeggio([523.25, 659.25, 783.99, 1046.5, 1318.5], 0.08, 0.08, 'sine');
+  }
+
+  /**
+   * Play subtle error tone for locked gate or water overshoot.
+   */
+  playError() {
+    const ctx = this.unlock();
+    if (!ctx || ctx.state !== 'running') {
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(190, now);
+    osc.frequency.linearRampToValueAtTime(140, now + 0.16);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.04, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.2);
+  }
+
+  /**
+   * Play impact thud when losing a life.
+   */
+  playDamage() {
+    const ctx = this.unlock();
+    if (!ctx || ctx.state !== 'running') {
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.26);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.09, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.3);
+  }
+
+  /**
+   * Helper for clean multi-note fantasy arpeggios.
+   * @private
+   */
+  _playArpeggio(freqs, stepSec, peakGain, type) {
+    const ctx = this.unlock();
+    if (!ctx || ctx.state !== 'running') {
+      return;
+    }
+    const now = ctx.currentTime;
+    freqs.forEach((freq, idx) => {
+      const start = now + idx * stepSec;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, start);
+
+      gain.gain.setValueAtTime(0.001, start);
+      gain.gain.linearRampToValueAtTime(peakGain, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, start + 0.45);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.48);
+    });
+  }
 }

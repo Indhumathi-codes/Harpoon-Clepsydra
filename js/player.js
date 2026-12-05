@@ -12,8 +12,9 @@ class Player {
    * @param {number} [config.dockOffsetY=-24] Initial vertical offset from the hero dock anchor.
    */
   constructor(config = {}) {
-    this.spawnDockOffsetX = config.dockOffsetX !== undefined ? config.dockOffsetX : 194;
+    this.spawnDockOffsetX = config.dockOffsetX !== undefined ? config.dockOffsetX : 165;
     this.spawnDockOffsetY = config.dockOffsetY !== undefined ? config.dockOffsetY : -24;
+    this.onAbyssFall = config.onAbyssFall || null;
 
     this.x = 165 + this.spawnDockOffsetX;
     this.y = 535 + this.spawnDockOffsetY;
@@ -49,7 +50,10 @@ class Player {
     this.state = 'idle';
     this.canMove = false;
     this.groundedPlatformId = 'hero-dock';
+    this.lastSafePlatformId = 'hero-dock';
     this.lastPlatformAnchorX = 165;
+    this.invulnerabilityTimer = 0;
+    this.isInvulnerable = false;
 
     this.input = {
       left: false,
@@ -123,6 +127,15 @@ class Player {
   }
 
   /**
+   * Grant brief post-damage invulnerability.
+   * @param {number} [duration=1.6]
+   */
+  triggerInvulnerability(duration = 1.6) {
+    this.invulnerabilityTimer = Math.max(this.invulnerabilityTimer, duration);
+    this.isInvulnerable = true;
+  }
+
+  /**
    * Return the player safely to the starting Cloud Dock platform.
    * @param {Array} platforms
    */
@@ -135,7 +148,31 @@ class Player {
     this.vy = 0;
     this.isGrounded = true;
     this.groundedPlatformId = dock ? dock.id : 'hero-dock';
+    this.lastSafePlatformId = this.groundedPlatformId;
     this.lastPlatformAnchorX = anchorX;
+    this.state = 'idle';
+    this.landSquashTimer = 0.14;
+    this._spawnLandingDust(this.x, this.y);
+  }
+
+  /**
+   * Respawn safely on the last safe platform visited (or hero dock).
+   * @param {Array} platforms
+   */
+  respawnAtLastSafe(platforms) {
+    const safeId = this.lastSafePlatformId || 'hero-dock';
+    const target = platforms && platforms.find((p) => p.id === safeId);
+    if (!target || target.id === 'hero-dock') {
+      this.respawnOnDock(platforms);
+      return;
+    }
+    this.x = target.anchorX;
+    this.y = target.getSurfaceY(this.x);
+    this.vx = 0;
+    this.vy = 0;
+    this.isGrounded = true;
+    this.groundedPlatformId = target.id;
+    this.lastPlatformAnchorX = target.anchorX;
     this.state = 'idle';
     this.landSquashTimer = 0.14;
     this._spawnLandingDust(this.x, this.y);
@@ -161,6 +198,12 @@ class Player {
     }
     if (this.landSquashTimer > 0) {
       this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
+    }
+    if (this.invulnerabilityTimer > 0) {
+      this.invulnerabilityTimer = Math.max(0, this.invulnerabilityTimer - dt);
+      this.isInvulnerable = this.invulnerabilityTimer > 0;
+    } else {
+      this.isInvulnerable = false;
     }
     this._updateLandingParticles(dt);
 
@@ -275,6 +318,9 @@ class Player {
         this.ay = 0;
         this.isGrounded = true;
         this.groundedPlatformId = landedPlatform.id;
+        if (landedPlatform.id !== 'polarity-bridge') {
+          this.lastSafePlatformId = landedPlatform.id;
+        }
         this.lastPlatformAnchorX = landedPlatform.anchorX;
         this.landSquashTimer = 0.16;
         this.jumpStretchTimer = 0;
@@ -283,9 +329,13 @@ class Player {
         this.y = nextY;
       }
 
-      // Bottom sky-cloud safety net keeps player within game world boundaries
+      // Bottom sky-cloud safety net notifies game engine (for life deduction) or respawns safely
       if (this.y > worldHeight + 48) {
-        this.respawnOnDock(platforms);
+        if (typeof this.onAbyssFall === 'function') {
+          this.onAbyssFall(platforms);
+        } else {
+          this.respawnAtLastSafe(platforms);
+        }
       }
     }
 
@@ -391,6 +441,9 @@ class Player {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.facing * scaleX, scaleY);
+    if (this.isInvulnerable && Math.floor(this.invulnerabilityTimer * 14) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
 
     // Contact shadow fades when jumping high above a platform
     const shadowAlpha = Math.max(0.12, 0.42 * (1 - air * 0.65));
