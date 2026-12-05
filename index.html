@@ -10,9 +10,120 @@
 </head>
 <body>
   <main id="game-shell" aria-label="Game viewport">
-    <canvas id="game-canvas" aria-label="Harpoon Clepsydra canvas">
-      Your browser does not support the HTML5 Canvas element.
-    </canvas>
+    <div id="game-stage" data-scene="title">
+      <canvas id="game-canvas" aria-label="Harpoon Clepsydra canvas">
+        Your browser does not support the HTML5 Canvas element.
+      </canvas>
+
+      <div id="ui-layer">
+        <!-- Title Screen & Main Menu -->
+        <section id="title-screen" class="scene-overlay is-active" aria-label="Title screen">
+          <div class="title-hero">
+            <div class="clepsydra-crest" aria-hidden="true">
+              <span class="crest-line"></span>
+              <span class="crest-diamond"></span>
+              <span class="crest-line"></span>
+            </div>
+            <h1 class="game-title">HARPOON CLEPSYDRA</h1>
+            <p class="game-subtitle">CHRONICLES OF THE SKY-WHALE CLOUD DOCK</p>
+          </div>
+
+          <nav class="menu-actions" aria-label="Main menu">
+            <button id="start-game-btn" class="menu-btn menu-btn--primary" type="button">
+              <span class="btn-ornament" aria-hidden="true">&#9670;</span>
+              <span class="btn-label">START GAME</span>
+            </button>
+            <button
+              id="instructions-btn"
+              class="menu-btn menu-btn--secondary"
+              type="button"
+              aria-expanded="false"
+              aria-controls="how-to-play-panel"
+            >
+              <span class="btn-ornament" aria-hidden="true">&#9671;</span>
+              <span class="btn-label">INSTRUCTIONS</span>
+            </button>
+          </nav>
+        </section>
+
+        <!-- How To Play Modal Section -->
+        <section
+          id="how-to-play-panel"
+          class="how-to-play-backdrop"
+          aria-labelledby="how-to-play-heading"
+          aria-hidden="true"
+          hidden
+        >
+          <div class="how-to-play-card" role="dialog" aria-modal="true" aria-labelledby="how-to-play-heading">
+            <div class="card-header">
+              <span class="card-kicker">DOCKMASTER CODEX</span>
+              <h2 id="how-to-play-heading" class="card-title">HOW TO PLAY</h2>
+            </div>
+
+            <div class="card-body">
+              <div class="objective-box">
+                <h3>GAME OBJECTIVE</h3>
+                <p>
+                  Command the floating Sky-Whale Cloud Dock and its ancient Clepsydra water-clock.
+                  Guide tethered harpoon lines through shifting sky currents to anchor passing
+                  sky-whales and keep the celestial dock synchronized before the hourglass runs dry.
+                </p>
+              </div>
+
+              <ul class="guide-list">
+                <li>
+                  <span class="guide-badge">01</span>
+                  <div>
+                    <strong>Read the Sky Currents</strong>
+                    <p>Observe drifting wind lanes and celestial tides around the floating islands.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="guide-badge">02</span>
+                  <div>
+                    <strong>Align &amp; Launch</strong>
+                    <p>Aim the dock harpoon rig to link energy conduits and moor gliding sky-whales.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="guide-badge">03</span>
+                  <div>
+                    <strong>Master the Clepsydra</strong>
+                    <p>Complete each docking sequence efficiently before the water-clock empties.</p>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            <div class="card-footer">
+              <button id="close-instructions-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+                <span class="btn-label">BACK TO TITLE</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Main Gameplay Scene Shell (Phase 1 Placeholder) -->
+        <section id="gameplay-screen" class="scene-overlay" aria-label="Main gameplay scene" aria-hidden="true" hidden>
+          <header class="gameplay-hud">
+            <div class="hud-badge">
+              <span class="hud-dot" aria-hidden="true"></span>
+              <span class="hud-title">HARPOON CLEPSYDRA</span>
+              <span class="hud-divider" aria-hidden="true">|</span>
+              <span class="hud-sector">CLOUD DOCK &middot; SECTOR I</span>
+            </div>
+            <button id="return-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+              <span class="btn-label">TITLE MENU</span>
+            </button>
+          </header>
+
+          <div class="gameplay-status-banner">
+            <span class="status-label">SKY-WHALE CLOUD DOCK</span>
+            <p class="status-note">Main gameplay scene active &mdash; puzzle mechanics coming in Phase 2.</p>
+          </div>
+        </section>
+      </div>
+    </div>
   </main>
 </body>
 </html>

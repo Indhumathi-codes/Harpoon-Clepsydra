@@ -2,13 +2,14 @@
 
 /**
  * HARPOON CLEPSYDRA
- * Core canvas initialization, responsive viewport scaling, and game loop foundation.
+ * Core canvas initialization, responsive viewport scaling, scene state, and game loop.
  */
 class GameEngine {
   /**
    * @param {HTMLCanvasElement} canvas
+   * @param {Object} [uiRefs]
    */
-  constructor(canvas) {
+  constructor(canvas, uiRefs = {}) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
 
@@ -28,31 +29,156 @@ class GameEngine {
     this.elapsedTime = 0;
     this.maxDeltaTime = 0.1;
 
+    this.scene = 'title';
+    this.isInstructionsOpen = false;
     this.skyEnvironment = new SkyEnvironment();
+
+    this.ui = {
+      stage: uiRefs.stage || canvas.parentElement,
+      titleScreen: uiRefs.titleScreen || null,
+      gameplayScreen: uiRefs.gameplayScreen || null,
+      howToPlayPanel: uiRefs.howToPlayPanel || null,
+      startBtn: uiRefs.startBtn || null,
+      instructionsBtn: uiRefs.instructionsBtn || null,
+      closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
+      returnTitleBtn: uiRefs.returnTitleBtn || null,
+    };
 
     this._onFrame = this._frame.bind(this);
     this._onResize = this.resize.bind(this);
     this._onVisibilityChange = this._handleVisibilityChange.bind(this);
     this._onPointerMove = this._handlePointerMove.bind(this);
     this._onPointerLeave = this._handlePointerLeave.bind(this);
+    this._onKeyDown = this._handleKeyDown.bind(this);
+    this._onStartClick = () => this.startGame();
+    this._onInstructionsClick = () => this.openInstructions();
+    this._onCloseInstructionsClick = () => this.closeInstructions();
+    this._onReturnTitleClick = () => this.returnToTitle();
+    this._onBackdropClick = (event) => {
+      if (event.target === this.ui.howToPlayPanel) {
+        this.closeInstructions();
+      }
+    };
   }
 
   /**
-   * Attach listeners, size the canvas, and start the requestAnimationFrame loop.
+   * Attach listeners, bind menu controls, size the canvas, and start the loop.
    */
   init() {
     this.resize();
     window.addEventListener('resize', this._onResize);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
-    this.canvas.addEventListener('pointermove', this._onPointerMove);
-    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
+    document.addEventListener('keydown', this._onKeyDown);
 
-    if (typeof ResizeObserver !== 'undefined' && this.canvas.parentElement) {
+    const pointerTarget = this.ui.stage || this.canvas;
+    pointerTarget.addEventListener('pointermove', this._onPointerMove);
+    pointerTarget.addEventListener('pointerleave', this._onPointerLeave);
+
+    if (typeof ResizeObserver !== 'undefined' && this.ui.stage) {
       this._resizeObserver = new ResizeObserver(this._onResize);
-      this._resizeObserver.observe(this.canvas.parentElement);
+      this._resizeObserver.observe(this.ui.stage);
     }
 
+    this._bindMenuControls();
+    this.setScene('title');
     this.start();
+  }
+
+  _bindMenuControls() {
+    if (this.ui.startBtn) {
+      this.ui.startBtn.addEventListener('click', this._onStartClick);
+    }
+    if (this.ui.instructionsBtn) {
+      this.ui.instructionsBtn.addEventListener('click', this._onInstructionsClick);
+    }
+    if (this.ui.closeInstructionsBtn) {
+      this.ui.closeInstructionsBtn.addEventListener('click', this._onCloseInstructionsClick);
+    }
+    if (this.ui.returnTitleBtn) {
+      this.ui.returnTitleBtn.addEventListener('click', this._onReturnTitleClick);
+    }
+    if (this.ui.howToPlayPanel) {
+      this.ui.howToPlayPanel.addEventListener('click', this._onBackdropClick);
+    }
+  }
+
+  /**
+   * Switch active scene between 'title' and 'gameplay'.
+   * @param {'title' | 'gameplay'} nextScene
+   */
+  setScene(nextScene) {
+    this.scene = nextScene;
+    if (this.ui.stage) {
+      this.ui.stage.dataset.scene = nextScene;
+    }
+
+    const isTitle = nextScene === 'title';
+    this._toggleOverlay(this.ui.titleScreen, isTitle);
+    this._toggleOverlay(this.ui.gameplayScreen, !isTitle);
+
+    if (!isTitle && this.isInstructionsOpen) {
+      this.closeInstructions();
+    }
+  }
+
+  _toggleOverlay(element, visible) {
+    if (!element) {
+      return;
+    }
+    element.hidden = !visible;
+    element.setAttribute('aria-hidden', String(!visible));
+    element.classList.toggle('is-active', visible);
+  }
+
+  /**
+   * Transition from the title screen to the main gameplay scene.
+   */
+  startGame() {
+    this.closeInstructions();
+    this.setScene('gameplay');
+  }
+
+  /**
+   * Return from the gameplay scene to the title screen.
+   */
+  returnToTitle() {
+    this.setScene('title');
+  }
+
+  /**
+   * Display the How To Play modal section.
+   */
+  openInstructions() {
+    if (!this.ui.howToPlayPanel) {
+      return;
+    }
+    this.isInstructionsOpen = true;
+    this.ui.howToPlayPanel.hidden = false;
+    this.ui.howToPlayPanel.setAttribute('aria-hidden', 'false');
+    window.requestAnimationFrame(() => {
+      if (this.ui.howToPlayPanel) {
+        this.ui.howToPlayPanel.classList.add('is-open');
+      }
+    });
+    if (this.ui.instructionsBtn) {
+      this.ui.instructionsBtn.setAttribute('aria-expanded', 'true');
+    }
+  }
+
+  /**
+   * Hide the How To Play modal section.
+   */
+  closeInstructions() {
+    if (!this.ui.howToPlayPanel) {
+      return;
+    }
+    this.isInstructionsOpen = false;
+    this.ui.howToPlayPanel.classList.remove('is-open');
+    this.ui.howToPlayPanel.hidden = true;
+    this.ui.howToPlayPanel.setAttribute('aria-hidden', 'true');
+    if (this.ui.instructionsBtn) {
+      this.ui.instructionsBtn.setAttribute('aria-expanded', 'false');
+    }
   }
 
   /**
@@ -110,11 +236,36 @@ class GameEngine {
     this.stop();
     window.removeEventListener('resize', this._onResize);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
-    this.canvas.removeEventListener('pointermove', this._onPointerMove);
-    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
+    document.removeEventListener('keydown', this._onKeyDown);
+
+    const pointerTarget = this.ui.stage || this.canvas;
+    pointerTarget.removeEventListener('pointermove', this._onPointerMove);
+    pointerTarget.removeEventListener('pointerleave', this._onPointerLeave);
+
+    if (this.ui.startBtn) {
+      this.ui.startBtn.removeEventListener('click', this._onStartClick);
+    }
+    if (this.ui.instructionsBtn) {
+      this.ui.instructionsBtn.removeEventListener('click', this._onInstructionsClick);
+    }
+    if (this.ui.closeInstructionsBtn) {
+      this.ui.closeInstructionsBtn.removeEventListener('click', this._onCloseInstructionsClick);
+    }
+    if (this.ui.returnTitleBtn) {
+      this.ui.returnTitleBtn.removeEventListener('click', this._onReturnTitleClick);
+    }
+    if (this.ui.howToPlayPanel) {
+      this.ui.howToPlayPanel.removeEventListener('click', this._onBackdropClick);
+    }
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
+    }
+  }
+
+  _handleKeyDown(event) {
+    if (event.key === 'Escape' && this.isInstructionsOpen) {
+      this.closeInstructions();
     }
   }
 
@@ -174,7 +325,7 @@ class GameEngine {
   }
 
   /**
-   * Render the sky-whale cloud dock environment and title overlay.
+   * Render the sky-whale cloud dock environment using uniform cover scaling.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
@@ -183,100 +334,49 @@ class GameEngine {
       return;
     }
 
+    const scale = Math.max(width / virtualWidth, height / virtualHeight);
+    const offsetX = (width - virtualWidth * scale) * 0.5;
+    const offsetY = (height - virtualHeight * scale) * 0.5;
+
     ctx.save();
-    ctx.scale(width / virtualWidth, height / virtualHeight);
+    ctx.translate(offsetX, offsetY);
+    ctx.scale(scale, scale);
 
     this.skyEnvironment.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
-    this._renderTitleScreen(ctx, virtualWidth, virtualHeight);
+    if (this.scene === 'title') {
+      this._renderTitleBackdropMotif(ctx, virtualWidth, virtualHeight);
+    }
 
     ctx.restore();
   }
 
   /**
-   * Render the working title screen emblem over the sky backdrop.
+   * Render subtle animated clepsydra rings behind the HTML title overlay.
    * @param {CanvasRenderingContext2D} ctx
    * @param {number} width
    * @param {number} height
    */
-  _renderTitleScreen(ctx, width, height) {
+  _renderTitleBackdropMotif(ctx, width, height) {
     const centerX = width * 0.5;
     const centerY = height * 0.42;
     const pulse = 0.5 + 0.5 * Math.sin(this.elapsedTime * 1.6);
 
     ctx.save();
-
-    // Soft radial scrim behind title text so typography remains crisp over bright clouds
-    ctx.save();
-    ctx.translate(centerX, centerY);
-    ctx.scale(1, 0.44);
-    const scrim = ctx.createRadialGradient(0, 0, 30, 0, 0, 380);
-    scrim.addColorStop(0, 'rgba(6, 14, 26, 0.48)');
-    scrim.addColorStop(0.55, 'rgba(6, 14, 26, 0.18)');
-    scrim.addColorStop(1, 'rgba(6, 14, 26, 0)');
-    ctx.fillStyle = scrim;
-    ctx.beginPath();
-    ctx.arc(0, 0, 380, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-
-    // Subtle animated clepsydra pulse ring
-    const ringRadius = 104 + pulse * 8;
-    ctx.strokeStyle = `rgba(148, 224, 238, ${(0.22 + pulse * 0.16).toFixed(3)})`;
-    ctx.lineWidth = 1.5;
+    const ringRadius = 112 + pulse * 8;
+    ctx.strokeStyle = `rgba(148, 224, 238, ${(0.18 + pulse * 0.14).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.arc(centerX, centerY, ringRadius, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Outer dashed astral ring
-    ctx.save();
     ctx.translate(centerX, centerY);
     ctx.rotate(this.elapsedTime * 0.08);
     ctx.setLineDash([6, 14]);
-    ctx.strokeStyle = 'rgba(232, 204, 152, 0.24)';
+    ctx.strokeStyle = 'rgba(232, 204, 152, 0.22)';
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.arc(0, 0, ringRadius + 14, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.restore();
-
-    // Title text with subtle luminous shadow
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.shadowColor = 'rgba(5, 12, 24, 0.85)';
-    ctx.shadowBlur = 18;
-    ctx.shadowOffsetY = 3;
-
-    ctx.fillStyle = '#eef6fb';
-    ctx.font = '600 54px "Cinzel", "Georgia", serif';
-    ctx.fillText('HARPOON CLEPSYDRA', centerX, centerY);
-
-    // Ornamental divider lines
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.strokeStyle = 'rgba(222, 198, 152, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(centerX - 165, centerY + 38);
-    ctx.lineTo(centerX - 24, centerY + 38);
-    ctx.moveTo(centerX + 24, centerY + 38);
-    ctx.lineTo(centerX + 165, centerY + 38);
-    ctx.stroke();
-
-    // Center diamond ornament
-    ctx.fillStyle = 'rgba(154, 234, 242, 0.78)';
-    ctx.beginPath();
-    ctx.moveTo(centerX, centerY + 33);
-    ctx.lineTo(centerX + 5, centerY + 38);
-    ctx.lineTo(centerX, centerY + 43);
-    ctx.lineTo(centerX - 5, centerY + 38);
-    ctx.closePath();
-    ctx.fill();
-
-    // Subtitle status
-    ctx.fillStyle = 'rgba(202, 231, 244, 0.86)';
-    ctx.font = '400 15px system-ui, -apple-system, sans-serif';
-    ctx.fillText('CANVAS INITIALIZED · READY', centerX, centerY + 62);
-
     ctx.restore();
   }
 }
@@ -288,7 +388,16 @@ document.addEventListener('DOMContentLoaded', () => {
     return;
   }
 
-  const engine = new GameEngine(canvas);
+  const engine = new GameEngine(canvas, {
+    stage: document.getElementById('game-stage'),
+    titleScreen: document.getElementById('title-screen'),
+    gameplayScreen: document.getElementById('gameplay-screen'),
+    howToPlayPanel: document.getElementById('how-to-play-panel'),
+    startBtn: document.getElementById('start-game-btn'),
+    instructionsBtn: document.getElementById('instructions-btn'),
+    closeInstructionsBtn: document.getElementById('close-instructions-btn'),
+    returnTitleBtn: document.getElementById('return-title-btn'),
+  });
   engine.init();
 
   window.HarpoonClepsydra = { engine };
