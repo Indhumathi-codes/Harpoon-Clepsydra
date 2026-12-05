@@ -51,6 +51,8 @@ class GameEngine {
     this._onPointerMove = this._handlePointerMove.bind(this);
     this._onPointerLeave = this._handlePointerLeave.bind(this);
     this._onKeyDown = this._handleKeyDown.bind(this);
+    this._onKeyUp = this._handleKeyUp.bind(this);
+    this._onWindowBlur = this._handleWindowBlur.bind(this);
     this._onStartClick = () => this.startGame();
     this._onInstructionsClick = () => this.openInstructions();
     this._onCloseInstructionsClick = () => this.closeInstructions();
@@ -68,8 +70,10 @@ class GameEngine {
   init() {
     this.resize();
     window.addEventListener('resize', this._onResize);
+    window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onWindowBlur);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
-    document.addEventListener('keydown', this._onKeyDown);
 
     const pointerTarget = this.ui.stage || this.canvas;
     pointerTarget.addEventListener('pointermove', this._onPointerMove);
@@ -114,6 +118,9 @@ class GameEngine {
     }
 
     const isTitle = nextScene === 'title';
+    this.player.clearInput();
+    this.player.canMove = !isTitle;
+
     this._toggleOverlay(this.ui.titleScreen, isTitle);
     this._toggleOverlay(this.ui.gameplayScreen, !isTitle);
 
@@ -236,8 +243,10 @@ class GameEngine {
   destroy() {
     this.stop();
     window.removeEventListener('resize', this._onResize);
+    window.removeEventListener('keydown', this._onKeyDown);
+    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onWindowBlur);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
-    document.removeEventListener('keydown', this._onKeyDown);
 
     const pointerTarget = this.ui.stage || this.canvas;
     pointerTarget.removeEventListener('pointermove', this._onPointerMove);
@@ -267,14 +276,41 @@ class GameEngine {
   _handleKeyDown(event) {
     if (event.key === 'Escape' && this.isInstructionsOpen) {
       this.closeInstructions();
+      return;
     }
+
+    if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
+      return;
+    }
+
+    const key = event.key.toLowerCase();
+    if (event.code === 'KeyA' || key === 'a') {
+      this.player.setMoveInput('left', true);
+    } else if (event.code === 'KeyD' || key === 'd') {
+      this.player.setMoveInput('right', true);
+    }
+  }
+
+  _handleKeyUp(event) {
+    const key = event.key.toLowerCase();
+    if (event.code === 'KeyA' || key === 'a') {
+      this.player.setMoveInput('left', false);
+    } else if (event.code === 'KeyD' || key === 'd') {
+      this.player.setMoveInput('right', false);
+    }
+  }
+
+  _handleWindowBlur() {
+    this.player.clearInput();
   }
 
   /**
    * Reset frame timing when returning to an inactive tab.
    */
   _handleVisibilityChange() {
-    if (!document.hidden) {
+    if (document.hidden) {
+      this.player.clearInput();
+    } else {
       this.lastTimestamp = performance.now();
     }
   }
@@ -325,7 +361,7 @@ class GameEngine {
     this.skyEnvironment.update(dt, this.elapsedTime);
 
     const dockAnchor = this.skyEnvironment.getHeroDockAnchor(this.elapsedTime);
-    this.player.update(dt, dockAnchor);
+    this.player.update(dt, dockAnchor, this.virtualWidth);
   }
 
   /**

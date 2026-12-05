@@ -679,9 +679,50 @@ class SkyEnvironment {
   }
 
   /**
-   * Compute the hero floating cloud dock anchor and pier surface bounds in virtual coordinates.
+   * Solve y for a horizontal x on a monotonic quadratic Bezier curve.
+   * @private
+   */
+  _quadBezierYAtX(x, x0, y0, x1, y1, x2, y2) {
+    const a = x0 - 2 * x1 + x2;
+    const b = 2 * (x1 - x0);
+    const c = x0 - x;
+    let t;
+    if (Math.abs(a) < 1e-5) {
+      t = -c / b;
+    } else {
+      const disc = Math.max(0, b * b - 4 * a * c);
+      t = (-b + Math.sqrt(disc)) / (2 * a);
+    }
+    t = Math.max(0, Math.min(1, t));
+    const mt = 1 - t;
+    return mt * mt * y0 + 2 * mt * t * y1 + t * t * y2;
+  }
+
+  /**
+   * Compute dock-local ground Y along the starting floating island and wooden pier.
+   * @param {number} localX
+   * @returns {number}
+   */
+  getHeroPlatformSurfaceY(localX) {
+    if (localX >= 112) {
+      return -24;
+    }
+    const grassY = localX <= -32
+      ? this._quadBezierYAtX(localX, -200, -4, -115, -36, -32, -24)
+      : this._quadBezierYAtX(localX, -32, -24, 64, -30, 156, -4);
+
+    if (localX > 92) {
+      const blend = (localX - 92) / (112 - 92);
+      const smooth = blend * blend * (3 - 2 * blend);
+      return grassY + (-24 - grassY) * smooth;
+    }
+    return grassY;
+  }
+
+  /**
+   * Compute the hero floating cloud dock anchor and walkable platform bounds in virtual coordinates.
    * @param {number} elapsedTime
-   * @returns {{x: number, y: number, pierSurfaceY: number, pierMinX: number, pierMaxX: number}}
+   * @returns {{x: number, y: number, pierSurfaceY: number, pierMinX: number, pierMaxX: number, platformMinLocalX: number, platformMaxLocalX: number, getSurfaceY: function(number): number}}
    */
   getHeroDockAnchor(elapsedTime) {
     const p = this._getParallaxOffset(0.76, elapsedTime);
@@ -694,6 +735,9 @@ class SkyEnvironment {
       pierSurfaceY: y - 24,
       pierMinX: x + 108,
       pierMaxX: x + 294,
+      platformMinLocalX: -145,
+      platformMaxLocalX: 278,
+      getSurfaceY: (localX) => this.getHeroPlatformSurfaceY(localX),
     };
   }
 

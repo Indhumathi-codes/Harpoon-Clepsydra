@@ -3,7 +3,7 @@
 /**
  * HARPOON CLEPSYDRA
  * Playable fantasy skyfarer explorer character with original Canvas graphics,
- * animated idle motion, and state prepared for future movement/collision.
+ * smooth horizontal acceleration/deceleration, and animated idle/walk motion.
  */
 class Player {
   /**
@@ -18,12 +18,15 @@ class Player {
     this.x = 165 + this.dockOffsetX;
     this.y = 535 + this.dockOffsetY;
 
-    // Kinematics & physics variables prepared for future movement/collision
+    // Kinematics & physics variables
     this.vx = 0;
     this.vy = 0;
     this.ax = 0;
     this.ay = 0;
-    this.speed = 220;
+    this.speed = 240;
+    this.acceleration = 1850;
+    this.deceleration = 1550;
+    this.turnAcceleration = 2600;
     this.jumpForce = 460;
     this.gravity = 1100;
 
@@ -42,15 +45,17 @@ class Player {
     this.isGrounded = true;
     this.isMoving = false;
     this.state = 'idle';
-    this.canMove = false;
+    this.canMove = true;
     this.input = {
       left: false,
       right: false,
       jump: false,
     };
 
-    // Idle animation timers
+    // Animation timers
     this.idleTime = 0;
+    this.walkCycle = 0;
+    this.moveBlend = 0;
     this.blinkTimer = 0;
     this.blinkInterval = 3.6;
     this.blinkDuration = 0.14;
@@ -58,7 +63,7 @@ class Player {
   }
 
   /**
-   * Return world-space axis-aligned bounding box for future collision checks.
+   * Return world-space axis-aligned bounding box for collision checks.
    * @returns {{left: number, right: number, top: number, bottom: number, width: number, height: number}}
    */
   getBounds() {
@@ -75,6 +80,26 @@ class Player {
   }
 
   /**
+   * Update horizontal movement input flags.
+   * @param {'left' | 'right'} direction
+   * @param {boolean} active
+   */
+  setMoveInput(direction, active) {
+    if (direction === 'left' || direction === 'right') {
+      this.input[direction] = Boolean(active);
+    }
+  }
+
+  /**
+   * Reset all active movement inputs (e.g., on blur or scene exit).
+   */
+  clearInput() {
+    this.input.left = false;
+    this.input.right = false;
+    this.input.jump = false;
+  }
+
+  /**
    * Synchronize world position with the gently bobbing floating cloud dock.
    * @param {{x: number, y: number}} dockAnchor
    */
@@ -87,11 +112,12 @@ class Player {
   }
 
   /**
-   * Advance idle animation timers (breathing, scarf flutter, eye blinking).
+   * Advance movement physics, platform/canvas boundary clamping, and animations.
    * @param {number} dt Delta time in seconds.
-   * @param {{x: number, y: number}} [dockAnchor]
+   * @param {{x: number, y: number, platformMinLocalX?: number, platformMaxLocalX?: number, getSurfaceY?: function(number): number}} [dockAnchor]
+   * @param {number} [worldWidth=1280] Virtual canvas width for edge clamping.
    */
-  update(dt, dockAnchor) {
+  update(dt, dockAnchor, worldWidth = 1280) {
     this.idleTime += dt;
     this.blinkTimer += dt;
 
@@ -100,9 +126,87 @@ class Player {
     }
     this.isBlinking = this.blinkTimer < this.blinkDuration;
 
+    // Horizontal input direction (-1, 0, or 1)
+    const moveDir = this.canMove
+      ? (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0)
+      : 0;
+
+    if (moveDir !== 0) {
+      this.facing = moveDir;
+      const targetVx = moveDir * this.speed;
+      const reversing = this.vx !== 0 && Math.sign(this.vx) !== moveDir;
+      const accel = reversing ? this.turnAcceleration : this.acceleration;
+      this.ax = moveDir * accel;
+      this.vx = this._moveToward(this.vx, targetVx, accel * dt);
+    } else {
+      this.ax = 0;
+      this.vx = this._moveToward(this.vx, 0, this.deceleration * dt);
+    }
+
+    // Apply horizontal motion in dock-local space so platform parallax never drifts the player off
+    this.dockOffsetX += this.vx * dt;
+
+    // Clamp to both the starting platform edges and the virtual canvas edges
+    const halfWidth = this.width * 0.5;
+    const dockX = dockAnchor ? dockAnchor.x : 165;
+    const platformMin = dockAnchor && dockAnchor.platformMinLocalX !== undefined
+      ? dockAnchor.platformMinLocalX
+      : -145;
+    const platformMax = dockAnchor && dockAnchor.platformMaxLocalX !== undefined
+      ? dockAnchor.platformMaxLocalX
+      : 278;
+
+    const minLocalX = Math.max(platformMin, halfWidth - dockX);
+    const maxLocalX = Math.min(platformMax, worldWidth - halfWidth - dockX);
+
+    if (this.dockOffsetX <= minLocalX) {
+      this.dockOffsetX = minLocalX;
+      if (this.vx < 0) {
+        this.vx = 0;
+      }
+    } else if (this.dockOffsetX >= maxLocalX) {
+      this.dockOffsetX = maxLocalX;
+      if (this.vx > 0) {
+        this.vx = 0;
+      }
+    }
+
+    // Keep player grounded on the starting platform surface
+    if (dockAnchor && typeof dockAnchor.getSurfaceY === 'function') {
+      this.dockOffsetY = dockAnchor.getSurfaceY(this.dockOffsetX);
+    }
+    this.vy = 0;
+    this.isGrounded = true;
+
+    // Movement state & blended walk animation cycle
+    const speedRatio = Math.min(1, Math.abs(this.vx) / this.speed);
+    this.isMoving = Math.abs(this.vx) > 4;
+    this.state = this.isMoving ? 'move' : 'idle';
+
+    const blendEasing = 1 - Math.exp(-dt * 14);
+    this.moveBlend += (speedRatio - this.moveBlend) * blendEasing;
+
+    if (this.moveBlend > 0.02) {
+      this.walkCycle += dt * (5.5 + 8.5 * this.moveBlend);
+    } else {
+      // Gently return walkCycle toward neutral stance when idle
+      this.walkCycle = 0;
+    }
+
     if (dockAnchor) {
       this.syncToDock(dockAnchor);
     }
+  }
+
+  /**
+   * Move value toward target by at most maxDelta.
+   * @private
+   */
+  _moveToward(current, target, maxDelta) {
+    if (Math.abs(target - current) <= maxDelta) {
+      return target;
+    }
+    return current + Math.sign(target - current) * maxDelta;
   }
 
   /**
@@ -110,100 +214,116 @@ class Player {
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
-    const breath = Math.sin(this.idleTime * 2.5);
-    const bodyBob = breath * 1.6;
-    const headBob = Math.sin(this.idleTime * 2.5 - 0.5) * 1.8;
-    const headTilt = Math.sin(this.idleTime * 1.25) * 0.035;
-    const staffBob = Math.sin(this.idleTime * 2.5 + 0.6) * 1.5;
-    const scarfWaveA = Math.sin(this.idleTime * 4.2) * 4.5;
-    const scarfWaveB = Math.cos(this.idleTime * 3.6) * 5.5;
+    const move = this.moveBlend;
+    const stride = Math.sin(this.walkCycle) * move;
+    const stepBounce = Math.abs(Math.sin(this.walkCycle)) * 2.8 * move;
+
+    const breath = Math.sin(this.idleTime * 2.5) * (1 - move * 0.6);
+    const bodyBob = breath * 1.6 - stepBounce;
+    const headBob = Math.sin(this.idleTime * 2.5 - 0.5) * 1.6 * (1 - move * 0.6) - stepBounce * 0.4;
+    const headTilt = Math.sin(this.idleTime * 1.25) * 0.035 * (1 - move * 0.7) + 0.04 * move;
+    const torsoLean = 0.065 * move;
+    const staffBob = Math.sin(this.idleTime * 2.5 + 0.6) * 1.5 * (1 - move * 0.5) - stepBounce * 0.5;
+
+    const windBoost = 1 + move * 1.15;
+    const scarfWaveA = Math.sin(this.idleTime * 4.2 + this.walkCycle * 0.35) * 4.5 * windBoost;
+    const scarfWaveB = Math.cos(this.idleTime * 3.6 + this.walkCycle * 0.35) * 5.5 * windBoost;
     const crystalPulse = 0.7 + 0.3 * Math.sin(this.idleTime * 3.2);
 
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.scale(this.facing, 1);
 
-    // Grounded contact shadow on the wooden dock planks
+    // Grounded contact shadow on the dock surface
     ctx.fillStyle = 'rgba(4, 10, 20, 0.42)';
     ctx.beginPath();
-    ctx.ellipse(0, 1, 18, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, 18 + move * 2, 4.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Flowing scarf tails fluttering behind the explorer
-    this._renderScarfTails(ctx, bodyBob, scarfWaveA, scarfWaveB);
+    this._renderScarfTails(ctx, bodyBob, scarfWaveA, scarfWaveB, move);
 
-    // Legs & skyfarer boots (planted on the dock)
-    this._renderBootsAndLegs(ctx);
+    // Legs & skyfarer boots with smooth walk stride
+    this._renderBootsAndLegs(ctx, stride, move);
 
-    // Explorer coat / tunic & clepsydra belt
+    // Upper body with subtle adventurous forward lean while moving
+    ctx.save();
+    ctx.translate(0, -18 + bodyBob);
+    ctx.rotate(torsoLean);
+    ctx.translate(0, 18 - bodyBob);
+
     this._renderTorso(ctx, bodyBob, crystalPulse);
-
-    // Left resting arm & right arm holding compact brass harpoon-staff
-    this._renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse);
-
-    // Head, expressive face, hair tufts, hat & brass goggles
+    this._renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse, stride, move);
     this._renderHeadAndHat(ctx, bodyBob + headBob, headTilt);
+    ctx.restore();
 
     ctx.restore();
   }
 
-  _renderScarfTails(ctx, bodyBob, waveA, waveB) {
+  _renderScarfTails(ctx, bodyBob, waveA, waveB, move) {
     ctx.save();
     ctx.translate(0, bodyBob);
 
-    // Lower trailing scarf ribbon
-    const tailGrad = ctx.createLinearGradient(-34, -44, -4, -30);
+    const trailStretch = move * 8;
+    const tailGrad = ctx.createLinearGradient(-34 - trailStretch, -44, -4, -30);
     tailGrad.addColorStop(0, '#c86f44');
     tailGrad.addColorStop(1, '#eaa05f');
     ctx.fillStyle = tailGrad;
     ctx.beginPath();
     ctx.moveTo(-6, -42);
-    ctx.quadraticCurveTo(-20, -40 + waveA * 0.5, -34, -33 + waveA);
-    ctx.quadraticCurveTo(-25, -26 + waveA * 0.7, -8, -34);
+    ctx.quadraticCurveTo(-20 - trailStretch * 0.5, -40 + waveA * 0.5, -34 - trailStretch, -33 + waveA);
+    ctx.quadraticCurveTo(-25 - trailStretch * 0.4, -26 + waveA * 0.7, -8, -34);
     ctx.closePath();
     ctx.fill();
 
-    // Upper shorter scarf ribbon
     ctx.fillStyle = '#f2b472';
     ctx.beginPath();
     ctx.moveTo(-5, -43);
-    ctx.quadraticCurveTo(-18, -46 + waveB * 0.4, -29, -42 + waveB);
-    ctx.quadraticCurveTo(-18, -36 + waveB * 0.5, -6, -38);
+    ctx.quadraticCurveTo(-18 - trailStretch * 0.4, -46 + waveB * 0.4, -29 - trailStretch * 0.85, -42 + waveB);
+    ctx.quadraticCurveTo(-18 - trailStretch * 0.3, -36 + waveB * 0.5, -6, -38);
     ctx.closePath();
     ctx.fill();
 
     ctx.restore();
   }
 
-  _renderBootsAndLegs(ctx) {
-    // Trousers
-    ctx.fillStyle = '#182b3f';
-    ctx.fillRect(-9, -22, 7, 13);
-    ctx.fillRect(2, -22, 7, 13);
+  _renderBootsAndLegs(ctx, stride, move) {
+    const leftSwingX = -stride * 7.5;
+    const rightSwingX = stride * 7.5;
+    const leftLiftY = -Math.max(0, -stride) * 4.2 * move;
+    const rightLiftY = -Math.max(0, stride) * 4.2 * move;
 
-    // Leather skyfarer boots
+    // Back leg + boot
+    this._renderSingleLeg(ctx, -5.5 + leftSwingX, leftLiftY, -stride * 0.24, false);
+    // Front leg + boot
+    this._renderSingleLeg(ctx, 5.5 + rightSwingX, rightLiftY, stride * 0.24, true);
+  }
+
+  _renderSingleLeg(ctx, footX, footY, angle, isFront) {
+    ctx.save();
+    ctx.translate(footX, footY);
+    ctx.rotate(angle);
+
+    // Trouser leg
+    ctx.fillStyle = isFront ? '#1c3249' : '#15273a';
+    ctx.fillRect(-3.5, -22, 7, 13);
+
+    // Leather boot
     const bootGrad = ctx.createLinearGradient(0, -13, 0, 0);
-    bootGrad.addColorStop(0, '#6a4532');
+    bootGrad.addColorStop(0, isFront ? '#704935' : '#5e3d2c');
     bootGrad.addColorStop(1, '#3d251a');
     ctx.fillStyle = bootGrad;
-
-    // Back (left) boot
     ctx.beginPath();
-    ctx.roundRect(-10, -12, 8, 12, [2, 2, 3, 3]);
-    ctx.fill();
-    // Front (right) boot with toe cap
-    ctx.beginPath();
-    ctx.roundRect(1, -12, 11, 12, [2, 4, 3, 2]);
+    ctx.roundRect(-4.5, -12, isFront ? 11 : 9.5, 12, [2, 4, 3, 2]);
     ctx.fill();
 
-    // Boot cuffs & brass buckles
+    // Boot cuff & brass buckle
     ctx.fillStyle = '#8b5e43';
-    ctx.fillRect(-10.5, -13, 9, 3);
-    ctx.fillRect(0.5, -13, 9.5, 3);
-
+    ctx.fillRect(-5, -13, 9.5, 3);
     ctx.fillStyle = '#e5be7a';
-    ctx.fillRect(-7, -9, 3, 2);
-    ctx.fillRect(4, -9, 3, 2);
+    ctx.fillRect(-1.5, -9, 3, 2);
+
+    ctx.restore();
   }
 
   _renderTorso(ctx, bodyBob, crystalPulse) {
@@ -231,7 +351,7 @@ class Player {
     ctx.closePath();
     ctx.fill();
 
-    // Coat cream trim & center placket
+    // Coat cream trim
     ctx.strokeStyle = 'rgba(232, 224, 206, 0.55)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -265,56 +385,63 @@ class Player {
     ctx.restore();
   }
 
-  _renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse) {
+  _renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse, stride, move) {
     ctx.save();
     ctx.translate(0, bodyBob);
 
-    // Back arm resting gently at side
+    // Back arm swings smoothly opposite to front leg while walking
+    const backHandX = -11 + stride * 5.5;
+    const backHandY = -23 - Math.abs(stride) * 1.5 * move;
     ctx.strokeStyle = '#1d4d6b';
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-8, -40);
-    ctx.quadraticCurveTo(-13, -32, -11, -24);
+    ctx.quadraticCurveTo(-13 + stride * 2.5, -32, backHandX, backHandY);
     ctx.stroke();
     ctx.fillStyle = '#f4ccb0';
     ctx.beginPath();
-    ctx.arc(-11, -23, 2.8, 0, Math.PI * 2);
+    ctx.arc(backHandX, backHandY, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Compact brass & cyan sky-harpoon staff held upright on right
-    ctx.save();
-    ctx.translate(15, staffBob - bodyBob * 0.35);
+    // Compact brass & cyan sky-harpoon staff held upright (tilts slightly when moving)
+    const staffTilt = 0.14 * move + stride * 0.06;
+    const handX = 15 - stride * 2.5;
+    const handY = -30 + staffBob - bodyBob * 0.35;
 
-    // Wooden & brass shaft resting near the dock planks
+    ctx.save();
+    ctx.translate(handX, handY);
+    ctx.rotate(staffTilt);
+
+    // Shaft centered around hand grasp
     ctx.strokeStyle = '#6f4b36';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(0, -3);
-    ctx.lineTo(2, -58);
+    ctx.moveTo(-1, 24);
+    ctx.lineTo(1, -28);
     ctx.stroke();
 
     // Brass collar fittings
     ctx.fillStyle = '#e5be78';
-    ctx.fillRect(-1.2, -32, 4.4, 4);
-    ctx.fillRect(-0.8, -59, 4.6, 5);
+    ctx.fillRect(-2.2, -3, 4.4, 4);
+    ctx.fillRect(-1.5, -30, 4.6, 5);
 
     // Glowing cyan crystal harpoon tip
-    const tipGlow = ctx.createRadialGradient(2, -66, 1, 2, -66, 13 * crystalPulse);
+    const tipGlow = ctx.createRadialGradient(1, -37, 1, 1, -37, 13 * crystalPulse);
     tipGlow.addColorStop(0, 'rgba(176, 252, 255, 0.95)');
     tipGlow.addColorStop(0.45, 'rgba(110, 232, 245, 0.45)');
     tipGlow.addColorStop(1, 'rgba(110, 232, 245, 0)');
     ctx.fillStyle = tipGlow;
     ctx.beginPath();
-    ctx.arc(2, -66, 13 * crystalPulse, 0, Math.PI * 2);
+    ctx.arc(1, -37, 13 * crystalPulse, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = '#9ff4fa';
     ctx.beginPath();
-    ctx.moveTo(2, -74);
-    ctx.lineTo(6.5, -62);
-    ctx.lineTo(2, -59);
-    ctx.lineTo(-2.5, -62);
+    ctx.moveTo(1, -45);
+    ctx.lineTo(5.5, -33);
+    ctx.lineTo(1, -30);
+    ctx.lineTo(-3.5, -33);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
@@ -324,13 +451,12 @@ class Player {
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.moveTo(8, -40);
-    ctx.quadraticCurveTo(13, -34, 15, -30 + staffBob - bodyBob * 0.35);
+    ctx.quadraticCurveTo(13, -34, handX, handY);
     ctx.stroke();
 
-    // Hand
     ctx.fillStyle = '#f4ccb0';
     ctx.beginPath();
-    ctx.arc(15.5, -30 + staffBob - bodyBob * 0.35, 3, 0, Math.PI * 2);
+    ctx.arc(handX + 0.5, handY, 3, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
@@ -382,14 +508,12 @@ class Player {
       ctx.lineTo(9.1, -0.5);
       ctx.stroke();
     } else {
-      // Eye bases
       ctx.fillStyle = '#182438';
       ctx.beginPath();
       ctx.ellipse(-0.6, -0.6, 1.9, 2.5, 0, 0, Math.PI * 2);
       ctx.ellipse(7.2, -0.6, 1.8, 2.5, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Catchlights
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(-1.1, -1.5, 0.85, 0, Math.PI * 2);
