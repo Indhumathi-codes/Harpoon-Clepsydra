@@ -32,7 +32,12 @@ class GameEngine {
     this.scene = 'title';
     this.isInstructionsOpen = false;
     this.skyEnvironment = new SkyEnvironment();
+    this.waterSiphon = new WaterSiphon();
     this.player = new Player();
+
+    this._lastSiphonActive = null;
+    this._lastSiphonNear = null;
+    this._touchCleanups = [];
 
     this.ui = {
       stage: uiRefs.stage || canvas.parentElement,
@@ -43,6 +48,11 @@ class GameEngine {
       instructionsBtn: uiRefs.instructionsBtn || null,
       closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
       returnTitleBtn: uiRefs.returnTitleBtn || null,
+      siphonStatusPill: uiRefs.siphonStatusPill || null,
+      touchLeftBtn: uiRefs.touchLeftBtn || null,
+      touchRightBtn: uiRefs.touchRightBtn || null,
+      touchJumpBtn: uiRefs.touchJumpBtn || null,
+      touchInteractBtn: uiRefs.touchInteractBtn || null,
     };
 
     this._onFrame = this._frame.bind(this);
@@ -57,6 +67,7 @@ class GameEngine {
     this._onInstructionsClick = () => this.openInstructions();
     this._onCloseInstructionsClick = () => this.closeInstructions();
     this._onReturnTitleClick = () => this.returnToTitle();
+    this._onInteractClick = () => this.handleInteract();
     this._onBackdropClick = (event) => {
       if (event.target === this.ui.howToPlayPanel) {
         this.closeInstructions();
@@ -65,7 +76,7 @@ class GameEngine {
   }
 
   /**
-   * Attach listeners, bind menu controls, size the canvas, and start the loop.
+   * Attach listeners, bind menu and touch controls, size the canvas, and start the loop.
    */
   init() {
     this.resize();
@@ -85,6 +96,7 @@ class GameEngine {
     }
 
     this._bindMenuControls();
+    this._bindTouchControls();
     this.setScene('title');
     this.start();
   }
@@ -107,6 +119,78 @@ class GameEngine {
     }
   }
 
+  _bindTouchControls() {
+    this._bindHoldButton(this.ui.touchLeftBtn, (pressed) => {
+      this.player.setMoveInput('left', pressed);
+    });
+    this._bindHoldButton(this.ui.touchRightBtn, (pressed) => {
+      this.player.setMoveInput('right', pressed);
+    });
+    this._bindHoldButton(this.ui.touchJumpBtn, (pressed) => {
+      this.player.setJumpInput(pressed);
+    });
+
+    if (this.ui.touchInteractBtn) {
+      this.ui.touchInteractBtn.addEventListener('click', this._onInteractClick);
+    }
+  }
+
+  _bindHoldButton(button, onStateChange) {
+    if (!button) {
+      return;
+    }
+
+    const press = (event) => {
+      event.preventDefault();
+      if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
+        return;
+      }
+      button.classList.add('is-pressed');
+      onStateChange(true);
+    };
+
+    const release = () => {
+      button.classList.remove('is-pressed');
+      onStateChange(false);
+    };
+
+    button.addEventListener('pointerdown', press);
+    button.addEventListener('pointerup', release);
+    button.addEventListener('pointercancel', release);
+    button.addEventListener('pointerleave', release);
+
+    this._touchCleanups.push(() => {
+      button.removeEventListener('pointerdown', press);
+      button.removeEventListener('pointerup', release);
+      button.removeEventListener('pointercancel', release);
+      button.removeEventListener('pointerleave', release);
+    });
+  }
+
+  _clearTouchPressedStates() {
+    const buttons = [
+      this.ui.touchLeftBtn,
+      this.ui.touchRightBtn,
+      this.ui.touchJumpBtn,
+    ];
+    for (const btn of buttons) {
+      if (btn) {
+        btn.classList.remove('is-pressed');
+      }
+    }
+  }
+
+  /**
+   * Trigger interaction with nearby dock machinery (Water Siphon).
+   */
+  handleInteract() {
+    if (this.scene !== 'gameplay' || this.isInstructionsOpen) {
+      return;
+    }
+    this.waterSiphon.tryInteract();
+    this._syncInteractionUI();
+  }
+
   /**
    * Switch active scene between 'title' and 'gameplay'.
    * @param {'title' | 'gameplay'} nextScene
@@ -120,6 +204,7 @@ class GameEngine {
     const isTitle = nextScene === 'title';
     this.player.clearInput();
     this.player.canMove = !isTitle;
+    this._clearTouchPressedStates();
 
     if (!isTitle && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
@@ -131,6 +216,9 @@ class GameEngine {
     if (!isTitle && this.isInstructionsOpen) {
       this.closeInstructions();
     }
+
+    this._syncInteractionUI();
+    window.requestAnimationFrame(() => this.resize());
   }
 
   _toggleOverlay(element, visible) {
@@ -140,6 +228,28 @@ class GameEngine {
     element.hidden = !visible;
     element.setAttribute('aria-hidden', String(!visible));
     element.classList.toggle('is-active', visible);
+  }
+
+  _syncInteractionUI() {
+    const active = this.waterSiphon.isActive;
+    const near = this.waterSiphon.isPlayerNear;
+
+    if (this.ui.siphonStatusPill && this._lastSiphonActive !== active) {
+      this.ui.siphonStatusPill.dataset.active = String(active);
+      this.ui.siphonStatusPill.textContent = active ? 'SIPHON: FLOWING' : 'SIPHON: IDLE';
+    }
+
+    if (this.ui.touchInteractBtn) {
+      if (this._lastSiphonNear !== near) {
+        this.ui.touchInteractBtn.classList.toggle('is-in-range', near);
+      }
+      if (this._lastSiphonActive !== active) {
+        this.ui.touchInteractBtn.classList.toggle('is-active', active);
+      }
+    }
+
+    this._lastSiphonActive = active;
+    this._lastSiphonNear = near;
   }
 
   /**
@@ -271,6 +381,14 @@ class GameEngine {
     if (this.ui.howToPlayPanel) {
       this.ui.howToPlayPanel.removeEventListener('click', this._onBackdropClick);
     }
+    if (this.ui.touchInteractBtn) {
+      this.ui.touchInteractBtn.removeEventListener('click', this._onInteractClick);
+    }
+    for (const cleanup of this._touchCleanups) {
+      cleanup();
+    }
+    this._touchCleanups = [];
+
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
@@ -295,6 +413,8 @@ class GameEngine {
     } else if (event.code === 'Space' || event.key === ' ') {
       event.preventDefault();
       this.player.setJumpInput(true);
+    } else if ((event.code === 'KeyE' || key === 'e') && !event.repeat) {
+      this.handleInteract();
     }
   }
 
@@ -311,6 +431,7 @@ class GameEngine {
 
   _handleWindowBlur() {
     this.player.clearInput();
+    this._clearTouchPressedStates();
   }
 
   /**
@@ -319,6 +440,7 @@ class GameEngine {
   _handleVisibilityChange() {
     if (document.hidden) {
       this.player.clearInput();
+      this._clearTouchPressedStates();
     } else {
       this.lastTimestamp = performance.now();
     }
@@ -362,7 +484,7 @@ class GameEngine {
   }
 
   /**
-   * Advance non-gameplay ambient state and character idle animation.
+   * Advance sky environment, player physics, and water siphon simulation.
    * @param {number} dt Delta time in seconds.
    */
   update(dt) {
@@ -370,7 +492,11 @@ class GameEngine {
     this.skyEnvironment.update(dt, this.elapsedTime);
 
     const platforms = this.skyEnvironment.getPlatforms(this.elapsedTime);
+    const dockAnchor = this.skyEnvironment.getHeroDockAnchor(this.elapsedTime);
+
     this.player.update(dt, platforms, this.virtualWidth, this.virtualHeight);
+    this.waterSiphon.update(dt, dockAnchor, this.player);
+    this._syncInteractionUI();
   }
 
   /**
@@ -403,6 +529,7 @@ class GameEngine {
     if (this.scene === 'title') {
       this._renderTitleBackdropMotif(ctx, virtualWidth, virtualHeight);
     } else if (this.scene === 'gameplay') {
+      this.waterSiphon.render(ctx);
       this.player.render(ctx);
     }
 
@@ -456,8 +583,17 @@ document.addEventListener('DOMContentLoaded', () => {
     instructionsBtn: document.getElementById('instructions-btn'),
     closeInstructionsBtn: document.getElementById('close-instructions-btn'),
     returnTitleBtn: document.getElementById('return-title-btn'),
+    siphonStatusPill: document.getElementById('siphon-status-pill'),
+    touchLeftBtn: document.getElementById('touch-left-btn'),
+    touchRightBtn: document.getElementById('touch-right-btn'),
+    touchJumpBtn: document.getElementById('touch-jump-btn'),
+    touchInteractBtn: document.getElementById('touch-interact-btn'),
   });
   engine.init();
 
-  window.HarpoonClepsydra = { engine, player: engine.player };
+  window.HarpoonClepsydra = {
+    engine,
+    player: engine.player,
+    waterSiphon: engine.waterSiphon,
+  };
 });

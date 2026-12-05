@@ -426,6 +426,33 @@ body {
   gap: 12px;
 }
 
+.hud-right-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.siphon-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 195, 135, 0.36);
+  background: rgba(9, 20, 36, 0.76);
+  color: var(--accent-gold);
+  font-size: clamp(0.64rem, 0.95vw, 0.78rem);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  backdrop-filter: blur(6px);
+  transition: border-color 220ms ease, color 220ms ease, box-shadow 220ms ease;
+}
+
+.siphon-pill[data-active="true"] {
+  border-color: rgba(123, 232, 238, 0.72);
+  color: var(--accent-cyan);
+  box-shadow: 0 0 16px rgba(123, 232, 238, 0.28);
+}
+
 .hud-badge {
   display: inline-flex;
   align-items: center;
@@ -512,7 +539,99 @@ body {
   }
 }
 
+/* Non-Overlapping Mobile Touch Controls (shown only on mobile/touch during gameplay) */
+.mobile-controls {
+  display: none;
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 720px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 197, 224, 0.24);
+  background: rgba(9, 20, 36, 0.88);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.touch-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.touch-btn {
+  min-width: 54px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid rgba(146, 212, 230, 0.42);
+  background: rgba(16, 36, 60, 0.88);
+  color: var(--ink-primary);
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 120ms ease, border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.touch-btn--interact {
+  border-color: rgba(230, 195, 135, 0.5);
+  color: #f4e2bc;
+}
+
+.touch-btn--interact.is-in-range {
+  border-color: var(--accent-cyan);
+  color: #dffcff;
+  background: rgba(22, 64, 92, 0.92);
+  box-shadow: 0 0 18px rgba(123, 232, 238, 0.38);
+}
+
+.touch-btn--interact.is-active {
+  border-color: var(--accent-gold);
+  box-shadow: 0 0 18px rgba(230, 195, 135, 0.34);
+}
+
+.touch-btn--jump {
+  border-color: rgba(123, 232, 238, 0.45);
+}
+
+.touch-btn.is-pressed,
+.touch-btn:active {
+  transform: scale(0.95);
+  background: rgba(30, 74, 108, 0.96);
+  border-color: var(--accent-cyan);
+}
+
 /* Portrait / Mobile Adaptation */
+@media (max-width: 900px), (hover: none) and (pointer: coarse) {
+  #game-shell {
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px;
+  }
+
+  #game-stage[data-scene="gameplay"] {
+    flex: 0 1 auto;
+    min-height: 0;
+    width: min(100cqw, calc((100cqh - 72px) * 16 / 9), 1280px);
+    height: auto;
+  }
+
+  #game-stage[data-scene="gameplay"] ~ #mobile-controls {
+    display: flex;
+  }
+}
+
 @media (max-width: 640px) {
   .how-to-play-card {
     gap: 10px;
@@ -532,7 +651,8 @@ body {
   }
 
   .hud-divider,
-  .hud-sector {
+  .hud-sector,
+  .siphon-pill {
     display: none;
   }
 }
@@ -541,6 +661,13 @@ body {
   #game-stage {
     width: 100%;
     height: min(100%, 620px);
+    aspect-ratio: auto;
+  }
+
+  #game-stage[data-scene="gameplay"] {
+    width: 100%;
+    height: 100%;
+    max-height: none;
     aspect-ratio: auto;
   }
 

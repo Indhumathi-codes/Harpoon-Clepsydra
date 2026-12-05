@@ -6,6 +6,7 @@
   <title>HARPOON CLEPSYDRA</title>
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/skyEnvironment.js"></script>
+  <script defer src="js/waterSiphon.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/game.js"></script>
 </head>
@@ -75,22 +76,22 @@
                 <li>
                   <span class="guide-badge">01</span>
                   <div>
-                    <strong>Read the Sky Currents</strong>
-                    <p>Observe drifting wind lanes and celestial tides around the floating islands.</p>
+                    <strong>Move &amp; Jump</strong>
+                    <p>Use <strong>A / D</strong> and <strong>Spacebar</strong> (or touch controls on mobile) to traverse the Cloud Dock.</p>
                   </div>
                 </li>
                 <li>
                   <span class="guide-badge">02</span>
                   <div>
-                    <strong>Align &amp; Launch</strong>
-                    <p>Aim the dock harpoon rig to link energy conduits and moor gliding sky-whales.</p>
+                    <strong>Operate the Siphon</strong>
+                    <p>Approach the brass Water Siphon on the dock terrace and press <strong>E</strong> or tap <strong>INTERACT</strong>.</p>
                   </div>
                 </li>
                 <li>
                   <span class="guide-badge">03</span>
                   <div>
-                    <strong>Master the Clepsydra</strong>
-                    <p>Complete each docking sequence efficiently before the water-clock empties.</p>
+                    <strong>Channel Water</strong>
+                    <p>Watch glowing water flow through the siphon arch into the Clepsydra collection vessel.</p>
                   </div>
                 </li>
               </ul>
@@ -104,7 +105,7 @@
           </div>
         </section>
 
-        <!-- Main Gameplay Scene Shell (Phase 1 Placeholder) -->
+        <!-- Main Gameplay Scene Shell -->
         <section id="gameplay-screen" class="scene-overlay" aria-label="Main gameplay scene" aria-hidden="true" hidden>
           <header class="gameplay-hud">
             <div class="hud-badge">
@@ -113,16 +114,41 @@
               <span class="hud-divider" aria-hidden="true">|</span>
               <span class="hud-sector">CLOUD DOCK &middot; SECTOR I</span>
             </div>
-            <button id="return-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
-              <span class="btn-label">TITLE MENU</span>
-            </button>
+            <div class="hud-right-controls">
+              <span id="siphon-status-pill" class="siphon-pill" data-active="false">SIPHON: IDLE</span>
+              <button id="return-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
+                <span class="btn-label">TITLE MENU</span>
+              </button>
+            </div>
           </header>
 
           <div class="gameplay-status-banner">
             <span class="status-label">SKY-WHALE CLOUD DOCK</span>
-            <p class="status-note">Use <strong>A</strong> / <strong>D</strong> to move and <strong>Spacebar</strong> to jump across platforms.</p>
+            <p class="status-note">
+              Move with <strong>A / D</strong>, jump with <strong>Spacebar</strong>, and press <strong>E</strong> (or <strong>INTERACT</strong>) near the Water Siphon.
+            </p>
           </div>
         </section>
+      </div>
+    </div>
+
+    <!-- Dedicated Non-Overlapping Mobile Controls Bar -->
+    <div id="mobile-controls" class="mobile-controls" aria-label="Touch controls">
+      <div class="touch-group">
+        <button id="touch-left-btn" class="touch-btn" type="button" aria-label="Move left">
+          <span aria-hidden="true">&#9664;</span>
+        </button>
+        <button id="touch-right-btn" class="touch-btn" type="button" aria-label="Move right">
+          <span aria-hidden="true">&#9654;</span>
+        </button>
+      </div>
+      <div class="touch-group">
+        <button id="touch-interact-btn" class="touch-btn touch-btn--interact" type="button">
+          INTERACT
+        </button>
+        <button id="touch-jump-btn" class="touch-btn touch-btn--jump" type="button">
+          JUMP
+        </button>
       </div>
     </div>
   </main>
