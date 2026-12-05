@@ -3,22 +3,22 @@
 /**
  * HARPOON CLEPSYDRA
  * Playable fantasy skyfarer explorer character with original Canvas graphics,
- * smooth horizontal acceleration/deceleration, and animated idle/walk motion.
+ * smooth horizontal movement, gravity/jumping physics, and platform collision.
  */
 class Player {
   /**
    * @param {Object} [config]
-   * @param {number} [config.dockOffsetX=194] Horizontal offset from the hero dock anchor.
-   * @param {number} [config.dockOffsetY=-24] Vertical offset from the hero dock anchor (pier top).
+   * @param {number} [config.dockOffsetX=194] Initial horizontal offset from the hero dock anchor.
+   * @param {number} [config.dockOffsetY=-24] Initial vertical offset from the hero dock anchor.
    */
   constructor(config = {}) {
-    // Dock-anchored coordinates & world-space position
-    this.dockOffsetX = config.dockOffsetX !== undefined ? config.dockOffsetX : 194;
-    this.dockOffsetY = config.dockOffsetY !== undefined ? config.dockOffsetY : -24;
-    this.x = 165 + this.dockOffsetX;
-    this.y = 535 + this.dockOffsetY;
+    this.spawnDockOffsetX = config.dockOffsetX !== undefined ? config.dockOffsetX : 194;
+    this.spawnDockOffsetY = config.dockOffsetY !== undefined ? config.dockOffsetY : -24;
 
-    // Kinematics & physics variables
+    this.x = 165 + this.spawnDockOffsetX;
+    this.y = 535 + this.spawnDockOffsetY;
+
+    // Kinematics & jumping physics
     this.vx = 0;
     this.vy = 0;
     this.ax = 0;
@@ -27,12 +27,14 @@ class Player {
     this.acceleration = 1850;
     this.deceleration = 1550;
     this.turnAcceleration = 2600;
-    this.jumpForce = 460;
-    this.gravity = 1100;
+    this.jumpForce = 490;
+    this.gravity = 1280;
+    this.maxFallSpeed = 760;
 
     // Collision bounds relative to (x, y) bottom-center feet anchor
     this.width = 42;
     this.height = 76;
+    this.footHalfWidth = 12;
     this.hitbox = {
       offsetX: -21,
       offsetY: -76,
@@ -40,26 +42,34 @@ class Player {
       height: 76,
     };
 
-    // Character state flags
+    // Character & platform grounding state
     this.facing = 1; // 1 = right, -1 = left
     this.isGrounded = true;
     this.isMoving = false;
     this.state = 'idle';
-    this.canMove = true;
+    this.canMove = false;
+    this.groundedPlatformId = 'hero-dock';
+    this.lastPlatformAnchorX = 165;
+
     this.input = {
       left: false,
       right: false,
       jump: false,
     };
+    this.jumpJustPressed = false;
 
-    // Animation timers
+    // Animation & particle timers
     this.idleTime = 0;
     this.walkCycle = 0;
     this.moveBlend = 0;
+    this.airBlend = 0;
+    this.jumpStretchTimer = 0;
+    this.landSquashTimer = 0;
     this.blinkTimer = 0;
     this.blinkInterval = 3.6;
     this.blinkDuration = 0.14;
     this.isBlinking = false;
+    this.landingParticles = [];
   }
 
   /**
@@ -91,42 +101,84 @@ class Player {
   }
 
   /**
-   * Reset all active movement inputs (e.g., on blur or scene exit).
+   * Update jump input state without permitting unlimited air jumps.
+   * @param {boolean} active
+   */
+  setJumpInput(active) {
+    const next = Boolean(active);
+    if (next && !this.input.jump && this.isGrounded && this.canMove) {
+      this.jumpJustPressed = true;
+    }
+    this.input.jump = next;
+  }
+
+  /**
+   * Reset all active movement and jump inputs.
    */
   clearInput() {
     this.input.left = false;
     this.input.right = false;
     this.input.jump = false;
+    this.jumpJustPressed = false;
   }
 
   /**
-   * Synchronize world position with the gently bobbing floating cloud dock.
-   * @param {{x: number, y: number}} dockAnchor
+   * Return the player safely to the starting Cloud Dock platform.
+   * @param {Array} platforms
    */
-  syncToDock(dockAnchor) {
-    if (!dockAnchor) {
-      return;
-    }
-    this.x = dockAnchor.x + this.dockOffsetX;
-    this.y = dockAnchor.y + this.dockOffsetY;
+  respawnOnDock(platforms) {
+    const dock = platforms && platforms.find((p) => p.id === 'hero-dock');
+    const anchorX = dock ? dock.anchorX : 165;
+    this.x = anchorX + this.spawnDockOffsetX;
+    this.y = dock ? dock.getSurfaceY(this.x) : 535 + this.spawnDockOffsetY;
+    this.vx = 0;
+    this.vy = 0;
+    this.isGrounded = true;
+    this.groundedPlatformId = dock ? dock.id : 'hero-dock';
+    this.lastPlatformAnchorX = anchorX;
+    this.state = 'idle';
+    this.landSquashTimer = 0.14;
+    this._spawnLandingDust(this.x, this.y);
   }
 
   /**
-   * Advance movement physics, platform/canvas boundary clamping, and animations.
+   * Advance movement physics, gravity, platform collisions, and animations.
    * @param {number} dt Delta time in seconds.
-   * @param {{x: number, y: number, platformMinLocalX?: number, platformMaxLocalX?: number, getSurfaceY?: function(number): number}} [dockAnchor]
-   * @param {number} [worldWidth=1280] Virtual canvas width for edge clamping.
+   * @param {Array<{id: string, anchorX: number, anchorY: number, left: number, right: number, getSurfaceY: function(number): number}>} [platforms=[]]
+   * @param {number} [worldWidth=1280]
+   * @param {number} [worldHeight=720]
    */
-  update(dt, dockAnchor, worldWidth = 1280) {
+  update(dt, platforms = [], worldWidth = 1280, worldHeight = 720) {
     this.idleTime += dt;
     this.blinkTimer += dt;
-
     if (this.blinkTimer >= this.blinkInterval) {
       this.blinkTimer -= this.blinkInterval;
     }
     this.isBlinking = this.blinkTimer < this.blinkDuration;
 
-    // Horizontal input direction (-1, 0, or 1)
+    if (this.jumpStretchTimer > 0) {
+      this.jumpStretchTimer = Math.max(0, this.jumpStretchTimer - dt);
+    }
+    if (this.landSquashTimer > 0) {
+      this.landSquashTimer = Math.max(0, this.landSquashTimer - dt);
+    }
+    this._updateLandingParticles(dt);
+
+    // Build quick lookup for the currently grounded platform
+    let groundedPlatform = null;
+    if (this.isGrounded && this.groundedPlatformId) {
+      groundedPlatform = platforms.find((p) => p.id === this.groundedPlatformId) || null;
+      if (groundedPlatform) {
+        // Carry player smoothly with the platform's gentle parallax/hover motion
+        this.x += groundedPlatform.anchorX - this.lastPlatformAnchorX;
+        this.lastPlatformAnchorX = groundedPlatform.anchorX;
+      } else {
+        this.isGrounded = false;
+        this.groundedPlatformId = null;
+      }
+    }
+
+    // Horizontal acceleration and deceleration
     const moveDir = this.canMove
       ? (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0)
       : 0;
@@ -143,58 +195,147 @@ class Player {
       this.vx = this._moveToward(this.vx, 0, this.deceleration * dt);
     }
 
-    // Apply horizontal motion in dock-local space so platform parallax never drifts the player off
-    this.dockOffsetX += this.vx * dt;
+    // Handle Spacebar jump strictly while grounded
+    if (this.jumpJustPressed && this.isGrounded && this.canMove) {
+      this.vy = -this.jumpForce;
+      this.isGrounded = false;
+      this.groundedPlatformId = null;
+      groundedPlatform = null;
+      this.jumpStretchTimer = 0.16;
+      this.landSquashTimer = 0;
+      this._spawnLandingDust(this.x, this.y);
+    }
+    this.jumpJustPressed = false;
 
-    // Clamp to both the starting platform edges and the virtual canvas edges
+    // Horizontal integration & canvas left/right boundary clamping
     const halfWidth = this.width * 0.5;
-    const dockX = dockAnchor ? dockAnchor.x : 165;
-    const platformMin = dockAnchor && dockAnchor.platformMinLocalX !== undefined
-      ? dockAnchor.platformMinLocalX
-      : -145;
-    const platformMax = dockAnchor && dockAnchor.platformMaxLocalX !== undefined
-      ? dockAnchor.platformMaxLocalX
-      : 278;
+    this.x += this.vx * dt;
+    if (this.x < halfWidth) {
+      this.x = halfWidth;
+      if (this.vx < 0) this.vx = 0;
+    } else if (this.x > worldWidth - halfWidth) {
+      this.x = worldWidth - halfWidth;
+      if (this.vx > 0) this.vx = 0;
+    }
 
-    const minLocalX = Math.max(platformMin, halfWidth - dockX);
-    const maxLocalX = Math.min(platformMax, worldWidth - halfWidth - dockX);
+    // Vertical grounding or gravity + swept platform landing collision
+    if (this.isGrounded && groundedPlatform) {
+      const overlapsHorizontally =
+        this.x + this.footHalfWidth > groundedPlatform.left &&
+        this.x - this.footHalfWidth < groundedPlatform.right;
 
-    if (this.dockOffsetX <= minLocalX) {
-      this.dockOffsetX = minLocalX;
-      if (this.vx < 0) {
-        this.vx = 0;
-      }
-    } else if (this.dockOffsetX >= maxLocalX) {
-      this.dockOffsetX = maxLocalX;
-      if (this.vx > 0) {
-        this.vx = 0;
+      if (overlapsHorizontally) {
+        this.y = groundedPlatform.getSurfaceY(this.x);
+        this.vy = 0;
+      } else {
+        this.isGrounded = false;
+        this.groundedPlatformId = null;
       }
     }
 
-    // Keep player grounded on the starting platform surface
-    if (dockAnchor && typeof dockAnchor.getSurfaceY === 'function') {
-      this.dockOffsetY = dockAnchor.getSurfaceY(this.dockOffsetX);
-    }
-    this.vy = 0;
-    this.isGrounded = true;
+    if (!this.isGrounded) {
+      const prevY = this.y;
+      this.ay = this.gravity;
+      this.vy = Math.min(this.maxFallSpeed, this.vy + this.gravity * dt);
+      let nextY = this.y + this.vy * dt;
 
-    // Movement state & blended walk animation cycle
-    const speedRatio = Math.min(1, Math.abs(this.vx) / this.speed);
+      // Top canvas ceiling clamp
+      if (nextY - this.height < 0) {
+        nextY = this.height;
+        if (this.vy < 0) {
+          this.vy = 0;
+        }
+      }
+
+      // Swept top-surface collision prevents falling/tunneling through platforms
+      let landedPlatform = null;
+      let landedY = Infinity;
+
+      if (this.vy >= 0) {
+        for (const platform of platforms) {
+          const overlapsX =
+            this.x + this.footHalfWidth > platform.left &&
+            this.x - this.footHalfWidth < platform.right;
+          if (!overlapsX) {
+            continue;
+          }
+
+          const surfaceY = platform.getSurfaceY(this.x);
+          const crossedSurface = prevY <= surfaceY + 10 && nextY >= surfaceY - 2;
+          if (crossedSurface && surfaceY < landedY) {
+            landedY = surfaceY;
+            landedPlatform = platform;
+          }
+        }
+      }
+
+      if (landedPlatform) {
+        this.y = landedY;
+        this.vy = 0;
+        this.ay = 0;
+        this.isGrounded = true;
+        this.groundedPlatformId = landedPlatform.id;
+        this.lastPlatformAnchorX = landedPlatform.anchorX;
+        this.landSquashTimer = 0.16;
+        this.jumpStretchTimer = 0;
+        this._spawnLandingDust(this.x, this.y);
+      } else {
+        this.y = nextY;
+      }
+
+      // Bottom sky-cloud safety net keeps player within game world boundaries
+      if (this.y > worldHeight + 48) {
+        this.respawnOnDock(platforms);
+      }
+    }
+
+    // Update animation state & smooth blend curves
     this.isMoving = Math.abs(this.vx) > 4;
-    this.state = this.isMoving ? 'move' : 'idle';
+    if (!this.isGrounded) {
+      this.state = this.vy < 0 ? 'jump' : 'fall';
+    } else {
+      this.state = this.isMoving ? 'move' : 'idle';
+    }
 
+    const speedRatio = this.isGrounded ? Math.min(1, Math.abs(this.vx) / this.speed) : 0;
     const blendEasing = 1 - Math.exp(-dt * 14);
     this.moveBlend += (speedRatio - this.moveBlend) * blendEasing;
+    this.airBlend += ((this.isGrounded ? 0 : 1) - this.airBlend) * blendEasing;
 
-    if (this.moveBlend > 0.02) {
+    if (this.moveBlend > 0.02 && this.isGrounded) {
       this.walkCycle += dt * (5.5 + 8.5 * this.moveBlend);
     } else {
-      // Gently return walkCycle toward neutral stance when idle
       this.walkCycle = 0;
     }
+  }
 
-    if (dockAnchor) {
-      this.syncToDock(dockAnchor);
+  _spawnLandingDust(x, y) {
+    for (let i = 0; i < 6; i++) {
+      const dir = i % 2 === 0 ? -1 : 1;
+      const spread = 14 + (i * 9);
+      this.landingParticles.push({
+        x: x + dir * (4 + i * 2),
+        y: y - 1,
+        vx: dir * spread,
+        vy: -12 - (i % 3) * 8,
+        life: 0,
+        maxLife: 0.34 + (i % 2) * 0.1,
+        radius: 2.2 + (i % 3) * 1.1,
+      });
+    }
+  }
+
+  _updateLandingParticles(dt) {
+    for (let i = this.landingParticles.length - 1; i >= 0; i--) {
+      const p = this.landingParticles[i];
+      p.life += dt;
+      if (p.life >= p.maxLife) {
+        this.landingParticles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.exp(-dt * 4);
     }
   }
 
@@ -210,61 +351,94 @@ class Player {
   }
 
   /**
-   * Render the fantasy skyfarer explorer character at (this.x, this.y).
+   * Render landing dust particles and the fantasy skyfarer explorer at (this.x, this.y).
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
+    this._renderLandingParticles(ctx);
+
     const move = this.moveBlend;
+    const air = this.airBlend;
     const stride = Math.sin(this.walkCycle) * move;
     const stepBounce = Math.abs(Math.sin(this.walkCycle)) * 2.8 * move;
 
-    const breath = Math.sin(this.idleTime * 2.5) * (1 - move * 0.6);
+    // Squash & stretch for jump takeoff and landing recovery
+    let scaleX = 1;
+    let scaleY = 1;
+    if (this.jumpStretchTimer > 0) {
+      const t = this.jumpStretchTimer / 0.16;
+      scaleX = 1 - 0.08 * t;
+      scaleY = 1 + 0.1 * t;
+    } else if (this.landSquashTimer > 0) {
+      const t = Math.sin((this.landSquashTimer / 0.16) * Math.PI);
+      scaleX = 1 + 0.14 * t;
+      scaleY = 1 - 0.12 * t;
+    }
+
+    const breath = Math.sin(this.idleTime * 2.5) * (1 - move * 0.6) * (1 - air);
     const bodyBob = breath * 1.6 - stepBounce;
-    const headBob = Math.sin(this.idleTime * 2.5 - 0.5) * 1.6 * (1 - move * 0.6) - stepBounce * 0.4;
-    const headTilt = Math.sin(this.idleTime * 1.25) * 0.035 * (1 - move * 0.7) + 0.04 * move;
-    const torsoLean = 0.065 * move;
+    const headBob = Math.sin(this.idleTime * 2.5 - 0.5) * 1.6 * (1 - move * 0.6) * (1 - air) - stepBounce * 0.4;
+    const headTilt = Math.sin(this.idleTime * 1.25) * 0.035 * (1 - move * 0.7) * (1 - air) + 0.04 * move - (this.vy / this.jumpForce) * 0.08 * air;
+    const torsoLean = 0.065 * move + (this.vy < 0 ? -0.05 : 0.06) * air;
     const staffBob = Math.sin(this.idleTime * 2.5 + 0.6) * 1.5 * (1 - move * 0.5) - stepBounce * 0.5;
 
-    const windBoost = 1 + move * 1.15;
-    const scarfWaveA = Math.sin(this.idleTime * 4.2 + this.walkCycle * 0.35) * 4.5 * windBoost;
-    const scarfWaveB = Math.cos(this.idleTime * 3.6 + this.walkCycle * 0.35) * 5.5 * windBoost;
+    const windBoost = 1 + move * 1.15 + air * 1.3;
+    const airScarfLift = Math.max(-10, Math.min(14, (this.vy / this.jumpForce) * 10)) * air;
+    const scarfWaveA = Math.sin(this.idleTime * 4.2 + this.walkCycle * 0.35) * 4.5 * windBoost + airScarfLift;
+    const scarfWaveB = Math.cos(this.idleTime * 3.6 + this.walkCycle * 0.35) * 5.5 * windBoost + airScarfLift * 0.85;
     const crystalPulse = 0.7 + 0.3 * Math.sin(this.idleTime * 3.2);
 
     ctx.save();
     ctx.translate(this.x, this.y);
-    ctx.scale(this.facing, 1);
+    ctx.scale(this.facing * scaleX, scaleY);
 
-    // Grounded contact shadow on the dock surface
-    ctx.fillStyle = 'rgba(4, 10, 20, 0.42)';
+    // Contact shadow fades when jumping high above a platform
+    const shadowAlpha = Math.max(0.12, 0.42 * (1 - air * 0.65));
+    ctx.fillStyle = `rgba(4, 10, 20, ${shadowAlpha.toFixed(2)})`;
     ctx.beginPath();
-    ctx.ellipse(0, 1, 18 + move * 2, 4.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, (18 + move * 2) * (1 - air * 0.25), 4.5 * (1 - air * 0.3), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Flowing scarf tails fluttering behind the explorer
-    this._renderScarfTails(ctx, bodyBob, scarfWaveA, scarfWaveB, move);
+    // Flowing scarf tails
+    this._renderScarfTails(ctx, bodyBob, scarfWaveA, scarfWaveB, move + air * 0.6);
 
-    // Legs & skyfarer boots with smooth walk stride
-    this._renderBootsAndLegs(ctx, stride, move);
+    // Legs & skyfarer boots (walk stride or tucked airborne pose)
+    this._renderBootsAndLegs(ctx, stride, move, air);
 
-    // Upper body with subtle adventurous forward lean while moving
+    // Upper body
     ctx.save();
     ctx.translate(0, -18 + bodyBob);
     ctx.rotate(torsoLean);
     ctx.translate(0, 18 - bodyBob);
 
     this._renderTorso(ctx, bodyBob, crystalPulse);
-    this._renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse, stride, move);
+    this._renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse, stride, move, air);
     this._renderHeadAndHat(ctx, bodyBob + headBob, headTilt);
     ctx.restore();
 
     ctx.restore();
   }
 
-  _renderScarfTails(ctx, bodyBob, waveA, waveB, move) {
+  _renderLandingParticles(ctx) {
+    if (this.landingParticles.length === 0) {
+      return;
+    }
+    ctx.save();
+    for (const p of this.landingParticles) {
+      const alpha = (1 - p.life / p.maxLife) * 0.55;
+      ctx.fillStyle = `rgba(196, 240, 248, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius * (1 + (p.life / p.maxLife) * 0.8), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _renderScarfTails(ctx, bodyBob, waveA, waveB, energy) {
     ctx.save();
     ctx.translate(0, bodyBob);
 
-    const trailStretch = move * 8;
+    const trailStretch = energy * 8;
     const tailGrad = ctx.createLinearGradient(-34 - trailStretch, -44, -4, -30);
     tailGrad.addColorStop(0, '#c86f44');
     tailGrad.addColorStop(1, '#eaa05f');
@@ -287,16 +461,20 @@ class Player {
     ctx.restore();
   }
 
-  _renderBootsAndLegs(ctx, stride, move) {
-    const leftSwingX = -stride * 7.5;
-    const rightSwingX = stride * 7.5;
-    const leftLiftY = -Math.max(0, -stride) * 4.2 * move;
-    const rightLiftY = -Math.max(0, stride) * 4.2 * move;
+  _renderBootsAndLegs(ctx, stride, move, air) {
+    const rising = this.vy < 0 ? 1 : 0;
+    const airLeftY = air * (-3 - rising * 2);
+    const airRightY = air * (-6 - rising * 3);
+    const airLeftAngle = air * (rising ? 0.25 : 0.14);
+    const airRightAngle = air * (rising ? -0.35 : -0.18);
 
-    // Back leg + boot
-    this._renderSingleLeg(ctx, -5.5 + leftSwingX, leftLiftY, -stride * 0.24, false);
-    // Front leg + boot
-    this._renderSingleLeg(ctx, 5.5 + rightSwingX, rightLiftY, stride * 0.24, true);
+    const leftSwingX = -stride * 7.5 * (1 - air) - air * 3;
+    const rightSwingX = stride * 7.5 * (1 - air) + air * 3;
+    const leftLiftY = -Math.max(0, -stride) * 4.2 * move * (1 - air) + airLeftY;
+    const rightLiftY = -Math.max(0, stride) * 4.2 * move * (1 - air) + airRightY;
+
+    this._renderSingleLeg(ctx, -5.5 + leftSwingX, leftLiftY, -stride * 0.24 * (1 - air) + airLeftAngle, false);
+    this._renderSingleLeg(ctx, 5.5 + rightSwingX, rightLiftY, stride * 0.24 * (1 - air) + airRightAngle, true);
   }
 
   _renderSingleLeg(ctx, footX, footY, angle, isFront) {
@@ -304,11 +482,9 @@ class Player {
     ctx.translate(footX, footY);
     ctx.rotate(angle);
 
-    // Trouser leg
     ctx.fillStyle = isFront ? '#1c3249' : '#15273a';
     ctx.fillRect(-3.5, -22, 7, 13);
 
-    // Leather boot
     const bootGrad = ctx.createLinearGradient(0, -13, 0, 0);
     bootGrad.addColorStop(0, isFront ? '#704935' : '#5e3d2c');
     bootGrad.addColorStop(1, '#3d251a');
@@ -317,7 +493,6 @@ class Player {
     ctx.roundRect(-4.5, -12, isFront ? 11 : 9.5, 12, [2, 4, 3, 2]);
     ctx.fill();
 
-    // Boot cuff & brass buckle
     ctx.fillStyle = '#8b5e43';
     ctx.fillRect(-5, -13, 9.5, 3);
     ctx.fillStyle = '#e5be7a';
@@ -330,7 +505,6 @@ class Player {
     ctx.save();
     ctx.translate(0, bodyBob);
 
-    // Side satchel pouch peeking from hip
     ctx.fillStyle = '#5f3d2b';
     ctx.beginPath();
     ctx.roundRect(-14, -28, 8, 10, 2);
@@ -338,7 +512,6 @@ class Player {
     ctx.fillStyle = '#dfb56d';
     ctx.fillRect(-12, -24, 3, 2);
 
-    // Adventurer tunic / flared coat
     const coatGrad = ctx.createLinearGradient(0, -45, 0, -18);
     coatGrad.addColorStop(0, '#2a6b8e');
     coatGrad.addColorStop(1, '#19415c');
@@ -351,7 +524,6 @@ class Player {
     ctx.closePath();
     ctx.fill();
 
-    // Coat cream trim
     ctx.strokeStyle = 'rgba(232, 224, 206, 0.55)';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
@@ -359,11 +531,9 @@ class Player {
     ctx.quadraticCurveTo(0, -17, 12.5, -20);
     ctx.stroke();
 
-    // Leather belt
     ctx.fillStyle = '#4f3223';
     ctx.fillRect(-11, -30, 22, 4.5);
 
-    // Brass Clepsydra hourglass belt buckle with cyan glow
     ctx.fillStyle = '#e6be78';
     ctx.beginPath();
     ctx.roundRect(-3.5, -31.5, 7, 7, 1.5);
@@ -373,7 +543,6 @@ class Player {
     ctx.arc(0, -28, 1.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cozy neck scarf collar
     const collarGrad = ctx.createLinearGradient(-11, -46, 11, -38);
     collarGrad.addColorStop(0, '#df8a4e');
     collarGrad.addColorStop(1, '#f3b778');
@@ -385,13 +554,12 @@ class Player {
     ctx.restore();
   }
 
-  _renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse, stride, move) {
+  _renderArmsAndStaff(ctx, bodyBob, staffBob, crystalPulse, stride, move, air) {
     ctx.save();
     ctx.translate(0, bodyBob);
 
-    // Back arm swings smoothly opposite to front leg while walking
-    const backHandX = -11 + stride * 5.5;
-    const backHandY = -23 - Math.abs(stride) * 1.5 * move;
+    const backHandX = -11 + stride * 5.5 - air * 4;
+    const backHandY = -23 - Math.abs(stride) * 1.5 * move - air * 8;
     ctx.strokeStyle = '#1d4d6b';
     ctx.lineWidth = 5;
     ctx.lineCap = 'round';
@@ -404,16 +572,14 @@ class Player {
     ctx.arc(backHandX, backHandY, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
-    // Compact brass & cyan sky-harpoon staff held upright (tilts slightly when moving)
-    const staffTilt = 0.14 * move + stride * 0.06;
-    const handX = 15 - stride * 2.5;
-    const handY = -30 + staffBob - bodyBob * 0.35;
+    const staffTilt = 0.14 * move + stride * 0.06 + (this.vy < 0 ? -0.18 : 0.22) * air;
+    const handX = 15 - stride * 2.5 + air * 2;
+    const handY = -30 + staffBob - bodyBob * 0.35 - air * 5;
 
     ctx.save();
     ctx.translate(handX, handY);
     ctx.rotate(staffTilt);
 
-    // Shaft centered around hand grasp
     ctx.strokeStyle = '#6f4b36';
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -421,12 +587,10 @@ class Player {
     ctx.lineTo(1, -28);
     ctx.stroke();
 
-    // Brass collar fittings
     ctx.fillStyle = '#e5be78';
     ctx.fillRect(-2.2, -3, 4.4, 4);
     ctx.fillRect(-1.5, -30, 4.6, 5);
 
-    // Glowing cyan crystal harpoon tip
     const tipGlow = ctx.createRadialGradient(1, -37, 1, 1, -37, 13 * crystalPulse);
     tipGlow.addColorStop(0, 'rgba(176, 252, 255, 0.95)');
     tipGlow.addColorStop(0.45, 'rgba(110, 232, 245, 0.45)');
@@ -446,7 +610,6 @@ class Player {
     ctx.fill();
     ctx.restore();
 
-    // Front arm reaching across to clasp the staff
     ctx.strokeStyle = '#286486';
     ctx.lineWidth = 5;
     ctx.beginPath();
@@ -467,13 +630,11 @@ class Player {
     ctx.translate(0, -56 + offsetY);
     ctx.rotate(headTilt);
 
-    // Back hair volume
     ctx.fillStyle = '#6a3c2c';
     ctx.beginPath();
     ctx.arc(-2, -1, 13.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Face
     const skinGrad = ctx.createRadialGradient(-2, -2, 2, 0, 0, 13);
     skinGrad.addColorStop(0, '#fae0cb');
     skinGrad.addColorStop(1, '#ebbda0');
@@ -482,14 +643,12 @@ class Player {
     ctx.arc(1, 0, 12, 0, Math.PI * 2);
     ctx.fill();
 
-    // Soft rosy cheeks
     ctx.fillStyle = 'rgba(232, 125, 118, 0.42)';
     ctx.beginPath();
     ctx.ellipse(-3.5, 3.2, 2.6, 1.5, 0, 0, Math.PI * 2);
     ctx.ellipse(8.2, 3.2, 2.3, 1.5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Cute smile
     ctx.strokeStyle = '#8b4e43';
     ctx.lineWidth = 1.2;
     ctx.lineCap = 'round';
@@ -497,7 +656,6 @@ class Player {
     ctx.arc(3.5, 3.8, 2.4, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
 
-    // Expressive eyes with blink animation
     if (this.isBlinking) {
       ctx.strokeStyle = '#1b2436';
       ctx.lineWidth = 1.6;
@@ -521,7 +679,6 @@ class Player {
       ctx.fill();
     }
 
-    // Wind-tousled hair bangs under hat brim
     ctx.fillStyle = '#7d4835';
     ctx.beginPath();
     ctx.moveTo(-10, -4);
@@ -531,7 +688,6 @@ class Player {
     ctx.closePath();
     ctx.fill();
 
-    // Adventurer skyfarer cap
     const hatGrad = ctx.createLinearGradient(0, -21, 0, -5);
     hatGrad.addColorStop(0, '#2e5878');
     hatGrad.addColorStop(1, '#1a364e');
@@ -541,13 +697,11 @@ class Player {
     ctx.closePath();
     ctx.fill();
 
-    // Cap brim
     ctx.fillStyle = '#533527';
     ctx.beginPath();
     ctx.ellipse(2, -7.5, 16.5, 3.6, -0.06, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hat feather accent
     ctx.fillStyle = '#78e6ec';
     ctx.beginPath();
     ctx.moveTo(-10, -11);
@@ -556,7 +710,6 @@ class Player {
     ctx.closePath();
     ctx.fill();
 
-    // Brass aviator goggles perched on the cap
     ctx.fillStyle = '#3f2a1f';
     ctx.fillRect(-11, -13.5, 22, 2.6);
 

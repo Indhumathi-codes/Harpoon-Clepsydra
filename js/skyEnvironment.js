@@ -281,8 +281,9 @@ class SkyEnvironment {
     this._renderCloudLayer(ctx, this.cloudLayers[1], elapsedTime, '#eaf2f6', '#5c81a4');
     this._renderSkyWhale(ctx, this.skyWhales[1], elapsedTime);
 
-    // Hero foreground cloud dock island & right outcrop
+    // Hero foreground cloud dock island, stepping platforms & right outcrop
     this._renderHeroCloudDockIsland(ctx, elapsedTime);
+    this._renderSteppingPlatforms(ctx, elapsedTime);
     this._renderForegroundRightOutcrop(ctx, elapsedTime);
 
     // Foreground mist clouds & glowing ether motes
@@ -852,11 +853,159 @@ class SkyEnvironment {
     this._renderLanternGlow(ctx, 124, -48, 24, 'rgba(255, 202, 124, 0.85)', elapsedTime);
   }
 
-  _renderForegroundRightOutcrop(ctx, elapsedTime) {
+  /**
+   * Compute anchor positions for the floating stepping platforms between the Cloud Dock and right outcrop.
+   * @private
+   */
+  _getSteppingPlatformAnchors(elapsedTime) {
+    const p = this._getParallaxOffset(0.76, elapsedTime);
+    return [
+      {
+        id: 'step-1',
+        variant: 'timber',
+        x: 575 + p.x,
+        y: 496 + p.y + Math.sin(elapsedTime * 0.85 + 2.0) * 3.2,
+        halfWidth: 68,
+      },
+      {
+        id: 'step-2',
+        variant: 'stone',
+        x: 780 + p.x,
+        y: 532 + p.y + Math.sin(elapsedTime * 0.78 + 3.5) * 3.5,
+        halfWidth: 73,
+      },
+      {
+        id: 'step-3',
+        variant: 'timber',
+        x: 970 + p.x,
+        y: 504 + p.y + Math.sin(elapsedTime * 0.82 + 5.1) * 3.0,
+        halfWidth: 61,
+      },
+    ];
+  }
+
+  /**
+   * Compute anchor for the foreground right outcrop island.
+   * @private
+   */
+  _getRightOutcropAnchor(elapsedTime) {
     const p = this._getParallaxOffset(0.82, elapsedTime);
     const hover = Math.sin(elapsedTime * 0.64 + 3.8) * 3.5;
-    const x = 1145 + p.x;
-    const y = 585 + p.y + hover;
+    return {
+      x: 1145 + p.x,
+      y: 585 + p.y + hover,
+    };
+  }
+
+  /**
+   * Return all solid walkable/landable platform descriptors in virtual 1280x720 world coordinates.
+   * @param {number} elapsedTime
+   * @returns {Array<{id: string, anchorX: number, anchorY: number, left: number, right: number, getSurfaceY: function(number): number}>}
+   */
+  getPlatforms(elapsedTime) {
+    const dock = this.getHeroDockAnchor(elapsedTime);
+    const steps = this._getSteppingPlatformAnchors(elapsedTime);
+    const outcrop = this._getRightOutcropAnchor(elapsedTime);
+
+    const platforms = [
+      {
+        id: 'hero-dock',
+        anchorX: dock.x,
+        anchorY: dock.y,
+        left: dock.x - 160,
+        right: dock.pierMaxX,
+        getSurfaceY: (worldX) => dock.y + this.getHeroPlatformSurfaceY(worldX - dock.x),
+      },
+    ];
+
+    for (const step of steps) {
+      platforms.push({
+        id: step.id,
+        anchorX: step.x,
+        anchorY: step.y,
+        left: step.x - step.halfWidth,
+        right: step.x + step.halfWidth,
+        getSurfaceY: () => step.y,
+      });
+    }
+
+    platforms.push({
+      id: 'outcrop',
+      anchorX: outcrop.x,
+      anchorY: outcrop.y,
+      left: outcrop.x - 110,
+      right: outcrop.x + 135,
+      getSurfaceY: (worldX) =>
+        outcrop.y + this._quadBezierYAtX(worldX - outcrop.x, -114, 7, 10, -20, 138, -2),
+    });
+
+    return platforms;
+  }
+
+  /**
+   * Render floating stepping platforms connecting the Cloud Dock across the sky.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} elapsedTime
+   */
+  _renderSteppingPlatforms(ctx, elapsedTime) {
+    const steps = this._getSteppingPlatformAnchors(elapsedTime);
+    for (const step of steps) {
+      ctx.save();
+      ctx.translate(step.x, step.y);
+      const hw = step.halfWidth;
+
+      // Craggy floating rock underside
+      const rockGrad = ctx.createLinearGradient(0, 0, 0, 52);
+      rockGrad.addColorStop(0, '#324a60');
+      rockGrad.addColorStop(0.55, '#1d3044');
+      rockGrad.addColorStop(1, '#0e1928');
+      ctx.fillStyle = rockGrad;
+      ctx.beginPath();
+      ctx.moveTo(-hw + 4, 4);
+      ctx.lineTo(hw - 4, 4);
+      ctx.lineTo(hw * 0.65, 28);
+      ctx.lineTo(hw * 0.12, 50);
+      ctx.lineTo(-hw * 0.28, 34);
+      ctx.lineTo(-hw * 0.7, 24);
+      ctx.closePath();
+      ctx.fill();
+
+      if (step.variant === 'timber') {
+        // Timber dock plank surface
+        const deckGrad = ctx.createLinearGradient(0, 0, 0, 9);
+        deckGrad.addColorStop(0, '#7c583f');
+        deckGrad.addColorStop(1, '#4b3326');
+        ctx.fillStyle = deckGrad;
+        ctx.beginPath();
+        ctx.roundRect(-hw, 0, hw * 2, 9, 3);
+        ctx.fill();
+
+        // Subtle plank trim & glowing cyan underside crystal
+        ctx.fillStyle = 'rgba(230, 195, 135, 0.35)';
+        ctx.fillRect(-hw + 8, 2, hw * 2 - 16, 1.5);
+        this._renderLanternGlow(ctx, 0, 26, 18, 'rgba(126, 240, 236, 0.72)', elapsedTime);
+      } else {
+        // Moss-capped ancient stone terrace
+        const mossGrad = ctx.createLinearGradient(0, -4, 0, 9);
+        mossGrad.addColorStop(0, '#4c917b');
+        mossGrad.addColorStop(1, '#26534d');
+        ctx.fillStyle = mossGrad;
+        ctx.beginPath();
+        ctx.roundRect(-hw, -2, hw * 2, 10, 4);
+        ctx.fill();
+
+        // Small warm beacon post at right edge
+        ctx.fillStyle = '#4e372a';
+        ctx.fillRect(hw - 16, -24, 4, 23);
+        this._renderLanternGlow(ctx, hw - 14, -26, 20, 'rgba(255, 202, 124, 0.85)', elapsedTime);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  _renderForegroundRightOutcrop(ctx, elapsedTime) {
+    const { x, y } = this._getRightOutcropAnchor(elapsedTime);
 
     ctx.save();
     ctx.translate(x, y);

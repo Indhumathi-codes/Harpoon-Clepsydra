@@ -121,6 +121,10 @@ class GameEngine {
     this.player.clearInput();
     this.player.canMove = !isTitle;
 
+    if (!isTitle && document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
+
     this._toggleOverlay(this.ui.titleScreen, isTitle);
     this._toggleOverlay(this.ui.gameplayScreen, !isTitle);
 
@@ -288,6 +292,9 @@ class GameEngine {
       this.player.setMoveInput('left', true);
     } else if (event.code === 'KeyD' || key === 'd') {
       this.player.setMoveInput('right', true);
+    } else if (event.code === 'Space' || event.key === ' ') {
+      event.preventDefault();
+      this.player.setJumpInput(true);
     }
   }
 
@@ -297,6 +304,8 @@ class GameEngine {
       this.player.setMoveInput('left', false);
     } else if (event.code === 'KeyD' || key === 'd') {
       this.player.setMoveInput('right', false);
+    } else if (event.code === 'Space' || event.key === ' ') {
+      this.player.setJumpInput(false);
     }
   }
 
@@ -360,8 +369,8 @@ class GameEngine {
     this.elapsedTime += dt;
     this.skyEnvironment.update(dt, this.elapsedTime);
 
-    const dockAnchor = this.skyEnvironment.getHeroDockAnchor(this.elapsedTime);
-    this.player.update(dt, dockAnchor, this.virtualWidth);
+    const platforms = this.skyEnvironment.getPlatforms(this.elapsedTime);
+    this.player.update(dt, platforms, this.virtualWidth, this.virtualHeight);
   }
 
   /**
