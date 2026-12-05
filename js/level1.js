@@ -24,6 +24,7 @@ class LevelOne {
    */
   reset() {
     this.elapsedTime = 0;
+    this.actionHint = 'Press E';
 
     // Matching Gate state
     this.gateUnlocked = false;
@@ -94,8 +95,8 @@ class LevelOne {
       this.block2Pos.x = outcropLeftX;
       this.block2Pos.y = outcrop.getSurfaceY(outcropLeftX);
 
-      this.bridgeSpan.left = step2.right - 6;
-      this.bridgeSpan.right = outcrop.left + 8;
+      this.bridgeSpan.left = step2.right - 16;
+      this.bridgeSpan.right = outcrop.left + 14;
       this.bridgeSpan.leftY = step2.anchorY;
       this.bridgeSpan.rightY = outcrop.getSurfaceY(this.bridgeSpan.right);
     }
@@ -410,7 +411,7 @@ class LevelOne {
     if ((this.isNearGate && !this.gateOpen) || this.gateFeedbackTimer > 0) {
       const label = this.gateFeedbackTimer > 0
         ? this.gateFeedbackMessage
-        : (this.gateUnlocked ? 'Press E to open Gate' : 'Locked · Match Vessel A & B');
+        : (this.gateUnlocked ? `${this.actionHint} to open Gate` : 'Locked · Match Vessel A & B');
       this._renderBadge(
         ctx,
         0,
@@ -594,7 +595,7 @@ class LevelOne {
     if ((this.isNearPolarityBlock && !this.bridgeStable) || this.polarityFeedbackTimer > 0) {
       const label = this.bridgeStable
         ? 'BRIDGE ACTIVE (+ ↔ −)'
-        : 'Press E to interact · Flip − to +';
+        : `${this.actionHint} · Flip − to +`;
       this._renderBadge(
         ctx,
         this.block1Pos.x + 24,

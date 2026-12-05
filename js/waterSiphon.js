@@ -38,6 +38,7 @@ class WaterSiphon {
     this.flowIntensity = 0;
     this.gearAngle = 0;
     this.elapsedTime = 0;
+    this.actionHint = 'Press E';
 
     this.pipeBeads = [0, 0.2, 0.4, 0.6, 0.8];
     this.vesselBubbles = this._createBubbles(8);
@@ -958,13 +959,13 @@ class WaterSiphon {
     } else if (this.isMatched) {
       label = `MATCHED (${this.getTargetPercent()}%) · OPEN GATE`;
     } else if (this.isOvershot) {
-      label = 'Press E to drain Vessel A';
+      label = `${this.actionHint} to drain Vessel A`;
     } else if (this.isActive && this.isInMatchZone()) {
-      label = `Press E now to match ${this.getTargetPercent()}%!`;
+      label = `${this.actionHint} now to match ${this.getTargetPercent()}%!`;
     } else {
       label = this.isActive
-        ? `Press E to pause at ${this.getTargetPercent()}%`
-        : 'Press E to interact · Fill A';
+        ? `${this.actionHint} to pause at ${this.getTargetPercent()}%`
+        : `${this.actionHint} · Fill Vessel A`;
     }
 
     ctx.save();

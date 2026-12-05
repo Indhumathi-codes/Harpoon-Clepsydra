@@ -166,7 +166,7 @@ class Player {
       this.respawnOnDock(platforms);
       return;
     }
-    this.x = target.anchorX;
+    this.x = target.id === 'step-1' ? target.anchorX - 36 : target.anchorX;
     this.y = target.getSurfaceY(this.x);
     this.vx = 0;
     this.vy = 0;

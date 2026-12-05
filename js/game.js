@@ -791,6 +791,13 @@ class GameEngine {
       return;
     }
 
+    const isMobileControls =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 900px), (hover: none) and (pointer: coarse)').matches;
+    const hint = isMobileControls ? 'Tap INTERACT' : 'Press E';
+    this.waterSiphon.actionHint = hint;
+    this.level1.actionHint = hint;
+
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.width = rect.width;
     this.height = rect.height;
