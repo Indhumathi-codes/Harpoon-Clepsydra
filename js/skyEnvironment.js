@@ -678,14 +678,30 @@ class SkyEnvironment {
     ctx.restore();
   }
 
-  _renderHeroCloudDockIsland(ctx, elapsedTime) {
+  /**
+   * Compute the hero floating cloud dock anchor and pier surface bounds in virtual coordinates.
+   * @param {number} elapsedTime
+   * @returns {{x: number, y: number, pierSurfaceY: number, pierMinX: number, pierMaxX: number}}
+   */
+  getHeroDockAnchor(elapsedTime) {
     const p = this._getParallaxOffset(0.76, elapsedTime);
     const hover = Math.sin(elapsedTime * 0.72 + 1.2) * 4;
-    const baseX = 165 + p.x;
-    const baseY = 535 + p.y + hover;
+    const x = 165 + p.x;
+    const y = 535 + p.y + hover;
+    return {
+      x,
+      y,
+      pierSurfaceY: y - 24,
+      pierMinX: x + 108,
+      pierMaxX: x + 294,
+    };
+  }
+
+  _renderHeroCloudDockIsland(ctx, elapsedTime) {
+    const anchor = this.getHeroDockAnchor(elapsedTime);
 
     ctx.save();
-    ctx.translate(baseX, baseY);
+    ctx.translate(anchor.x, anchor.y);
 
     // Floating island rocky body
     const cliffGrad = ctx.createLinearGradient(-150, -20, 40, 195);

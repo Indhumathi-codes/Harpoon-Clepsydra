@@ -32,6 +32,7 @@ class GameEngine {
     this.scene = 'title';
     this.isInstructionsOpen = false;
     this.skyEnvironment = new SkyEnvironment();
+    this.player = new Player();
 
     this.ui = {
       stage: uiRefs.stage || canvas.parentElement,
@@ -316,16 +317,19 @@ class GameEngine {
   }
 
   /**
-   * Advance non-gameplay ambient state.
+   * Advance non-gameplay ambient state and character idle animation.
    * @param {number} dt Delta time in seconds.
    */
   update(dt) {
     this.elapsedTime += dt;
     this.skyEnvironment.update(dt, this.elapsedTime);
+
+    const dockAnchor = this.skyEnvironment.getHeroDockAnchor(this.elapsedTime);
+    this.player.update(dt, dockAnchor);
   }
 
   /**
-   * Render the sky-whale cloud dock environment using uniform cover scaling.
+   * Render the sky-whale cloud dock environment and active scene entities.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
@@ -335,8 +339,16 @@ class GameEngine {
     }
 
     const scale = Math.max(width / virtualWidth, height / virtualHeight);
-    const offsetX = (width - virtualWidth * scale) * 0.5;
-    const offsetY = (height - virtualHeight * scale) * 0.5;
+    const scaledWidth = virtualWidth * scale;
+    const scaledHeight = virtualHeight * scale;
+    const minOffsetX = width - scaledWidth;
+
+    let offsetX = (width - scaledWidth) * 0.5;
+    if (this.scene === 'gameplay' && scaledWidth > width + 1) {
+      const focusX = this.player.x + 40;
+      offsetX = Math.max(minOffsetX, Math.min(0, width * 0.5 - focusX * scale));
+    }
+    const offsetY = (height - scaledHeight) * 0.5;
 
     ctx.save();
     ctx.translate(offsetX, offsetY);
@@ -345,6 +357,8 @@ class GameEngine {
     this.skyEnvironment.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
     if (this.scene === 'title') {
       this._renderTitleBackdropMotif(ctx, virtualWidth, virtualHeight);
+    } else if (this.scene === 'gameplay') {
+      this.player.render(ctx);
     }
 
     ctx.restore();
@@ -400,5 +414,5 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   engine.init();
 
-  window.HarpoonClepsydra = { engine };
+  window.HarpoonClepsydra = { engine, player: engine.player };
 });
