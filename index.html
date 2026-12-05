@@ -29,6 +29,9 @@
             </div>
             <h1 class="game-title">HARPOON CLEPSYDRA</h1>
             <p class="game-subtitle">CHRONICLES OF THE SKY-WHALE CLOUD DOCK</p>
+            <p class="game-tagline">
+              Navigate the sky-whale cloud docks and operate the winch-tether clepsydra.
+            </p>
           </div>
 
           <nav class="menu-actions" aria-label="Main menu">
@@ -59,43 +62,112 @@
         >
           <div class="how-to-play-card" role="dialog" aria-modal="true" aria-labelledby="how-to-play-heading">
             <div class="card-header">
-              <span class="card-kicker">DOCKMASTER CODEX</span>
+              <span class="card-kicker">DOCKMASTER FIELD GUIDE</span>
               <h2 id="how-to-play-heading" class="card-title">HOW TO PLAY</h2>
             </div>
 
             <div class="card-body">
+              <!-- Main Objective -->
               <div class="objective-box">
-                <h3>GAME OBJECTIVE</h3>
+                <h3>MAIN OBJECTIVE</h3>
                 <p>
-                  Command the floating Sky-Whale Cloud Dock and its ancient Clepsydra water-clock.
-                  Guide tethered harpoon lines through shifting sky currents to anchor passing
-                  sky-whales and keep the celestial dock synchronized before the hourglass runs dry.
+                  Navigate the floating sky-whale cloud docks and operate the winch-tether clepsydra.
+                  Channel water into vessels, match target levels, link opposite-polarity bridges,
+                  avoid snapping winch cables, and unlock the exit gate to clear each level.
                 </p>
               </div>
 
-              <ul class="guide-list">
+              <!-- Desktop & Mobile Controls -->
+              <div class="controls-strip" aria-label="Controls">
+                <div class="control-platform control-platform--desktop">
+                  <span class="platform-tag">DESKTOP</span>
+                  <div class="keycap-row">
+                    <span class="key-badge"><kbd>A</kbd><kbd>D</kbd> Move</span>
+                    <span class="key-badge"><kbd>Space</kbd> Jump</span>
+                    <span class="key-badge"><kbd>E</kbd> Siphon / Interact</span>
+                  </div>
+                </div>
+                <div class="control-platform control-platform--mobile">
+                  <span class="platform-tag">MOBILE</span>
+                  <div class="keycap-row">
+                    <span class="key-badge"><kbd>&#9664;</kbd><kbd>&#9654;</kbd> Move</span>
+                    <span class="key-badge"><kbd>JUMP</kbd> Jump</span>
+                    <span class="key-badge"><kbd>INTERACT</kbd> Siphon</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Mechanics Explained With Clear Visual Icons -->
+              <ul class="guide-list guide-list--mechanics">
                 <li>
-                  <span class="guide-badge">01</span>
+                  <span class="mechanic-icon mechanic-icon--siphon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3c-2.8 3.7-5 6.8-5 9.6a5 5 0 0 0 10 0C17 9.8 14.8 6.7 12 3z"/>
+                      <path d="M10 14a2.4 2.4 0 0 0 2.4 2.2"/>
+                    </svg>
+                  </span>
                   <div>
-                    <strong>Move &amp; Jump</strong>
-                    <p>Use <strong>A / D</strong> and <strong>Spacebar</strong> (or touch controls on mobile) to traverse the Cloud Dock.</p>
+                    <strong>Siphons &amp; Water Flow</strong>
+                    <p>Press <strong>E</strong> or tap <strong>INTERACT</strong> near a siphon to start or pause flowing droplets.</p>
                   </div>
                 </li>
                 <li>
-                  <span class="guide-badge">02</span>
+                  <span class="mechanic-icon mechanic-icon--gate" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="4" y="5" width="7" height="14" rx="1.5"/>
+                      <path d="M4 13h7"/>
+                      <path d="M15 19V7a3 3 0 0 1 6 0v12"/>
+                      <path d="M14 19h8"/>
+                    </svg>
+                  </span>
                   <div>
-                    <strong>Operate the Siphon</strong>
-                    <p>Approach the brass Water Siphon on the dock terrace and press <strong>E</strong> or tap <strong>INTERACT</strong>.</p>
+                    <strong>Match Vessels to Open Gates</strong>
+                    <p>Watch the <strong>WATER %</strong> meter and match vessel levels to unlock level gates.</p>
                   </div>
                 </li>
                 <li>
-                  <span class="guide-badge">03</span>
+                  <span class="mechanic-icon mechanic-icon--polarity" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <rect x="2.5" y="7" width="7" height="10" rx="1.5"/>
+                      <path d="M6 10.5v3M4.5 12h3"/>
+                      <rect x="14.5" y="7" width="7" height="10" rx="1.5"/>
+                      <path d="M16.5 12h3"/>
+                      <path d="M9.5 12h5" stroke-dasharray="2 2"/>
+                    </svg>
+                  </span>
                   <div>
-                    <strong>Channel Water</strong>
-                    <p>Watch glowing water flow through the siphon arch into the Clepsydra collection vessel.</p>
+                    <strong>Opposite-Polarity Bridges</strong>
+                    <p>Connect <strong>+</strong> and <strong>&minus;</strong> polarity blocks together to lock stable sky bridges.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="mechanic-icon mechanic-icon--cable" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 3L3.2 19h17.6L12 3z"/>
+                      <path d="M12 9v4.5"/>
+                      <circle cx="12" cy="16.5" r="0.6" fill="currentColor"/>
+                    </svg>
+                  </span>
+                  <div>
+                    <strong>Snapping Winch Cables</strong>
+                    <p>Taut, glowing cables signal high tension&mdash;step clear or ease flow before they snap.</p>
                   </div>
                 </li>
               </ul>
+
+              <!-- Easy-to-Follow Level Completion Checklist -->
+              <div class="checklist-box">
+                <div class="checklist-header">
+                  <h3>TO COMPLETE A LEVEL</h3>
+                  <span class="checklist-sub">4-STEP DOCK SEQUENCE</span>
+                </div>
+                <ol class="modal-checklist">
+                  <li><span class="check-step">1</span><span>Explore the floating docks and locate each water siphon.</span></li>
+                  <li><span class="check-step">2</span><span>Manage siphon flow to match vessel water levels.</span></li>
+                  <li><span class="check-step">3</span><span>Join opposite-polarity blocks (+ / &minus;) and avoid snapping cables.</span></li>
+                  <li><span class="check-step">4</span><span>Cross the stabilized bridge through the unlocked gate.</span></li>
+                </ol>
+              </div>
             </div>
 
             <div class="card-footer">
@@ -124,16 +196,59 @@
                 <span id="water-level-value" class="water-meter-value">0%</span>
               </div>
               <span id="siphon-status-pill" class="siphon-pill" data-active="false">SIPHON: IDLE</span>
+              <button
+                id="gameplay-guide-btn"
+                class="menu-btn menu-btn--secondary menu-btn--compact"
+                type="button"
+                aria-label="Open how to play guide"
+              >
+                <span class="btn-label">GUIDE</span>
+              </button>
               <button id="return-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
                 <span class="btn-label">TITLE MENU</span>
               </button>
             </div>
           </header>
 
+          <!-- Collapsible Pre-Encounter Objective Checklist -->
+          <aside id="mission-checklist" class="mission-checklist" data-collapsed="false" aria-label="Level objectives">
+            <button
+              id="checklist-toggle-btn"
+              class="checklist-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="checklist-items"
+            >
+              <span class="checklist-toggle-title">&#9670; OBJECTIVES</span>
+              <span class="checklist-chevron" aria-hidden="true">&#9662;</span>
+            </button>
+            <ul id="checklist-items" class="live-checklist">
+              <li id="obj-step-reach" data-done="false">
+                <span class="obj-check" aria-hidden="true"></span>
+                <span>Walk to the Water Siphon</span>
+              </li>
+              <li id="obj-step-siphon" data-done="false">
+                <span class="obj-check" aria-hidden="true"></span>
+                <span>Activate siphon &amp; fill vessel (100%)</span>
+              </li>
+              <li class="obj-upcoming">
+                <span class="obj-check obj-check--lock" aria-hidden="true"></span>
+                <span>Match vessel levels to open gate</span>
+              </li>
+              <li class="obj-upcoming">
+                <span class="obj-check obj-check--lock" aria-hidden="true"></span>
+                <span>Link +/&minus; bridges &amp; dodge snapping cables</span>
+              </li>
+            </ul>
+          </aside>
+
           <div class="gameplay-status-banner">
             <span class="status-label">SKY-WHALE CLOUD DOCK</span>
-            <p class="status-note">
-              Move with <strong>A / D</strong>, jump with <strong>Spacebar</strong>, and press <strong>E</strong> (or <strong>INTERACT</strong>) near the Water Siphon.
+            <p class="status-note status-note--desktop">
+              <strong>A / D</strong> Move &middot; <strong>Spacebar</strong> Jump &middot; <strong>E</strong> Activate Siphon &middot; Open <strong>GUIDE</strong> anytime for bridges &amp; cables.
+            </p>
+            <p class="status-note status-note--mobile">
+              <strong>&#9664; / &#9654;</strong> Move &middot; <strong>JUMP</strong> Jump &middot; <strong>INTERACT</strong> Siphon &middot; Tap <strong>GUIDE</strong> for full rules.
             </p>
           </div>
         </section>

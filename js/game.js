@@ -43,6 +43,7 @@ class GameEngine {
     this._lastSiphonNear = null;
     this._lastSiphonFull = null;
     this._lastWaterPercent = null;
+    this._hasReachedSiphon = false;
     this._touchCleanups = [];
 
     this.ui = {
@@ -53,11 +54,16 @@ class GameEngine {
       startBtn: uiRefs.startBtn || null,
       instructionsBtn: uiRefs.instructionsBtn || null,
       closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
+      gameplayGuideBtn: uiRefs.gameplayGuideBtn || null,
       returnTitleBtn: uiRefs.returnTitleBtn || null,
       waterLevelIndicator: uiRefs.waterLevelIndicator || null,
       waterLevelBar: uiRefs.waterLevelBar || null,
       waterLevelValue: uiRefs.waterLevelValue || null,
       siphonStatusPill: uiRefs.siphonStatusPill || null,
+      missionChecklist: uiRefs.missionChecklist || null,
+      checklistToggleBtn: uiRefs.checklistToggleBtn || null,
+      objStepReach: uiRefs.objStepReach || null,
+      objStepSiphon: uiRefs.objStepSiphon || null,
       touchLeftBtn: uiRefs.touchLeftBtn || null,
       touchRightBtn: uiRefs.touchRightBtn || null,
       touchJumpBtn: uiRefs.touchJumpBtn || null,
@@ -76,6 +82,7 @@ class GameEngine {
     this._onInstructionsClick = () => this.openInstructions();
     this._onCloseInstructionsClick = () => this.closeInstructions();
     this._onReturnTitleClick = () => this.returnToTitle();
+    this._onChecklistToggleClick = () => this.toggleChecklist();
     this._onInteractClick = () => this.handleInteract();
     this._onBackdropClick = (event) => {
       if (event.target === this.ui.howToPlayPanel) {
@@ -119,6 +126,12 @@ class GameEngine {
     }
     if (this.ui.closeInstructionsBtn) {
       this.ui.closeInstructionsBtn.addEventListener('click', this._onCloseInstructionsClick);
+    }
+    if (this.ui.gameplayGuideBtn) {
+      this.ui.gameplayGuideBtn.addEventListener('click', this._onInstructionsClick);
+    }
+    if (this.ui.checklistToggleBtn) {
+      this.ui.checklistToggleBtn.addEventListener('click', this._onChecklistToggleClick);
     }
     if (this.ui.returnTitleBtn) {
       this.ui.returnTitleBtn.addEventListener('click', this._onReturnTitleClick);
@@ -232,8 +245,34 @@ class GameEngine {
       this.closeInstructions();
     }
 
+    if (!isTitle) {
+      this.setChecklistCollapsed(window.innerWidth <= 640);
+    }
+
     this._syncInteractionUI();
     window.requestAnimationFrame(() => this.resize());
+  }
+
+  /**
+   * Collapse or expand the in-game objective checklist.
+   * @param {boolean} collapsed
+   */
+  setChecklistCollapsed(collapsed) {
+    if (!this.ui.missionChecklist) {
+      return;
+    }
+    this.ui.missionChecklist.dataset.collapsed = String(Boolean(collapsed));
+    if (this.ui.checklistToggleBtn) {
+      this.ui.checklistToggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    }
+  }
+
+  toggleChecklist() {
+    if (!this.ui.missionChecklist) {
+      return;
+    }
+    const currentlyCollapsed = this.ui.missionChecklist.dataset.collapsed === 'true';
+    this.setChecklistCollapsed(!currentlyCollapsed);
   }
 
   _toggleOverlay(element, visible) {
@@ -288,6 +327,16 @@ class GameEngine {
     this._lastSiphonNear = near;
     this._lastSiphonFull = full;
     this._lastWaterPercent = waterPct;
+
+    if (near && !this._hasReachedSiphon) {
+      this._hasReachedSiphon = true;
+    }
+    if (this.ui.objStepReach) {
+      this.ui.objStepReach.dataset.done = String(this._hasReachedSiphon);
+    }
+    if (this.ui.objStepSiphon) {
+      this.ui.objStepSiphon.dataset.done = String(full);
+    }
   }
 
   /**
@@ -313,7 +362,17 @@ class GameEngine {
     if (!this.ui.howToPlayPanel) {
       return;
     }
+    this.player.clearInput();
+    this._clearTouchPressedStates();
     this.isInstructionsOpen = true;
+
+    if (this.ui.closeInstructionsBtn) {
+      const labelEl = this.ui.closeInstructionsBtn.querySelector('.btn-label');
+      if (labelEl) {
+        labelEl.textContent = this.scene === 'gameplay' ? 'RESUME GAME' : 'BACK TO TITLE';
+      }
+    }
+
     this.ui.howToPlayPanel.hidden = false;
     this.ui.howToPlayPanel.setAttribute('aria-hidden', 'false');
     window.requestAnimationFrame(() => {
@@ -413,6 +472,12 @@ class GameEngine {
     }
     if (this.ui.closeInstructionsBtn) {
       this.ui.closeInstructionsBtn.removeEventListener('click', this._onCloseInstructionsClick);
+    }
+    if (this.ui.gameplayGuideBtn) {
+      this.ui.gameplayGuideBtn.removeEventListener('click', this._onInstructionsClick);
+    }
+    if (this.ui.checklistToggleBtn) {
+      this.ui.checklistToggleBtn.removeEventListener('click', this._onChecklistToggleClick);
     }
     if (this.ui.returnTitleBtn) {
       this.ui.returnTitleBtn.removeEventListener('click', this._onReturnTitleClick);
@@ -621,11 +686,16 @@ document.addEventListener('DOMContentLoaded', () => {
     startBtn: document.getElementById('start-game-btn'),
     instructionsBtn: document.getElementById('instructions-btn'),
     closeInstructionsBtn: document.getElementById('close-instructions-btn'),
+    gameplayGuideBtn: document.getElementById('gameplay-guide-btn'),
     returnTitleBtn: document.getElementById('return-title-btn'),
     waterLevelIndicator: document.getElementById('water-level-indicator'),
     waterLevelBar: document.getElementById('water-level-bar'),
     waterLevelValue: document.getElementById('water-level-value'),
     siphonStatusPill: document.getElementById('siphon-status-pill'),
+    missionChecklist: document.getElementById('mission-checklist'),
+    checklistToggleBtn: document.getElementById('checklist-toggle-btn'),
+    objStepReach: document.getElementById('obj-step-reach'),
+    objStepSiphon: document.getElementById('obj-step-siphon'),
     touchLeftBtn: document.getElementById('touch-left-btn'),
     touchRightBtn: document.getElementById('touch-right-btn'),
     touchJumpBtn: document.getElementById('touch-jump-btn'),
