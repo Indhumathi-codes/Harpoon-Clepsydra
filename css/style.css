@@ -628,18 +628,6 @@ body {
   padding: clamp(10px, 2vw, 20px);
 }
 
-#game-stage[data-level="2"] #lives-indicator,
-#game-stage[data-level="2"] #timer-indicator,
-#game-stage[data-level="2"] #water-level-indicator,
-#game-stage[data-level="2"] #siphon-status-pill,
-#game-stage[data-level="2"] #mission-checklist {
-  display: none;
-}
-
-#game-stage[data-level="2"] ~ #mobile-controls #touch-interact-btn {
-  display: none;
-}
-
 .gameplay-hud {
   display: flex;
   align-items: center;

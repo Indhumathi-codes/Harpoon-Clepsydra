@@ -69,7 +69,6 @@ class LevelTwoEnvironment {
     ];
 
     this.waterfallDrops = this._createWaterfallDrops(30);
-    this.pipeBubbles = this._createPipeBubbles(14);
   }
 
   _seeded(seed) {
@@ -181,19 +180,6 @@ class LevelTwoEnvironment {
     return drops;
   }
 
-  _createPipeBubbles(count) {
-    const bubbles = [];
-    for (let i = 0; i < count; i++) {
-      bubbles.push({
-        progress: i / count,
-        offsetX: ((i * 29) % 14) - 7,
-        speed: 0.35 + (i % 4) * 0.12,
-        radius: 1.3 + (i % 2) * 0.8,
-      });
-    }
-    return bubbles;
-  }
-
   /**
    * Advance ambient Level 2 atmosphere animations.
    * @param {number} dt
@@ -230,10 +216,6 @@ class LevelTwoEnvironment {
       mote.y += mote.vy * dt + Math.sin(elapsedTime * 1.6 + mote.phase) * 5 * dt;
       if (mote.x > 1340) mote.x = -60;
       if (mote.y < 50) mote.y = 710;
-    }
-
-    for (const b of this.pipeBubbles) {
-      b.progress = (b.progress + b.speed * dt) % 1;
     }
   }
 
@@ -380,10 +362,10 @@ class LevelTwoEnvironment {
 
     this._renderStartBastion(ctx, byId['l2-start-dock'], elapsedTime);
     this._renderManifoldDeck(ctx, byId['l2-manifold-deck'], elapsedTime);
-    this._renderUpperCatwalk(ctx, byId['l2-upper-west'], elapsedTime);
+    this._renderUpperCatwalk(ctx, byId['l2-upper-west']);
     this._renderUpperCraneDeck(ctx, byId['l2-upper-east'], elapsedTime);
     this._renderLowerAqueductPier(ctx, byId['l2-lower-west'], elapsedTime);
-    this._renderLowerSluiceDock(ctx, byId['l2-lower-east'], elapsedTime);
+    this._renderLowerSluiceDock(ctx, byId['l2-lower-east']);
     this._renderExitBastion(ctx, byId['l2-exit-dock'], elapsedTime);
 
     this._renderCloudLayer(ctx, this.cloudLayers[2], elapsedTime, '#eedfd2', '#5b728c');
@@ -1019,34 +1001,12 @@ class LevelTwoEnvironment {
     ctx.fillRect(postX - 7, y - 54, 14, 5);
     this._renderLanternGlow(ctx, postX, y - 62, 26, 'rgba(136, 246, 255, 0.92)', elapsedTime);
 
-    // Visible Intake Siphon Pump on right half of starting dock
-    const pumpX = plat.right - 52;
+    // Brass plinth base on right half of starting dock (interactive SIPHON 1 & VESSEL A sit here)
+    const pumpX = plat.right - 60;
     ctx.fillStyle = '#33485c';
-    ctx.fillRect(pumpX - 24, y - 6, 48, 6);
-    const housingGrad = ctx.createLinearGradient(pumpX - 12, y - 44, pumpX + 12, y - 6);
-    housingGrad.addColorStop(0, '#c89b58');
-    housingGrad.addColorStop(1, '#5c3f22');
-    ctx.fillStyle = housingGrad;
     ctx.beginPath();
-    ctx.roundRect(pumpX - 12, y - 42, 24, 36, 4);
+    ctx.roundRect(pumpX - 48, y - 5, 96, 5, 2);
     ctx.fill();
-
-    // Glowing aqua pressure core inside intake pump
-    ctx.fillStyle = 'rgba(128, 244, 255, 0.78)';
-    ctx.beginPath();
-    ctx.roundRect(pumpX - 6, y - 34, 12, 20, 3);
-    ctx.fill();
-
-    // Spinning flywheel gear on pump
-    ctx.save();
-    ctx.translate(pumpX - 12, y - 24);
-    ctx.rotate(elapsedTime * 1.4);
-    ctx.fillStyle = '#e5be78';
-    for (let i = 0; i < 6; i++) {
-      ctx.rotate(Math.PI / 3);
-      ctx.fillRect(-1.4, -8, 2.8, 16);
-    }
-    ctx.restore();
 
     this._renderBadge(ctx, Math.max(plat.left + 84, postX + 44), y - 88, 'START · MOORING DECK', '#b4fbff', 'rgba(128, 244, 250, 0.85)');
     ctx.restore();
@@ -1065,113 +1025,39 @@ class LevelTwoEnvironment {
       deckBot: '#39271d',
     });
 
-    // Dual-Chamber Clepsydra Regulator (Visible Water Machinery centerpiece)
+    // Stone & brass machinery plinth supporting live VESSEL B, VESSEL C, SIPHON 2 & SIPHON 3
     ctx.save();
-    ctx.translate(x - 10, y);
-
-    // Stone & brass machinery plinth
+    ctx.translate(x, y);
     ctx.fillStyle = '#364d63';
     ctx.beginPath();
-    ctx.roundRect(-52, -8, 104, 8, 3);
+    ctx.roundRect(-92, -6, 184, 6, 3);
     ctx.fill();
 
-    // Overhead copper manifold header bridging both cylinders
-    ctx.strokeStyle = '#c89b58';
-    ctx.lineWidth = 6;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(-26, -54);
-    ctx.lineTo(-26, -68);
-    ctx.lineTo(26, -68);
-    ctx.lineTo(26, -54);
-    ctx.stroke();
-
-    // Twin glass water cylinders with animated fluid & bubbles
-    this._renderMachineryTank(ctx, -26, -8, 0.68, elapsedTime);
-    this._renderMachineryTank(ctx, 26, -8, 0.44, elapsedTime + 1.2);
-
-    // Center brass turbine wheel & pressure dial
+    // Center brass turbine wheel between VESSEL B & VESSEL C
     ctx.save();
-    ctx.translate(0, -34);
+    ctx.translate(0, -28);
     ctx.rotate(elapsedTime * 1.8);
     ctx.strokeStyle = '#e6c387';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.arc(0, 0, 9, 0, Math.PI * 2);
     for (let i = 0; i < 4; i++) {
       const a = (i * Math.PI) / 2;
-      ctx.moveTo(Math.cos(a) * -11, Math.sin(a) * -11);
-      ctx.lineTo(Math.cos(a) * 11, Math.sin(a) * 11);
+      ctx.moveTo(Math.cos(a) * -9, Math.sin(a) * -9);
+      ctx.lineTo(Math.cos(a) * 9, Math.sin(a) * 9);
     }
     ctx.stroke();
     ctx.fillStyle = '#8ef6ff';
     ctx.beginPath();
-    ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 3, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
-
     ctx.restore();
 
-    // Route split signpost on right edge of hub
-    const signX = plat.right - 22;
-    ctx.fillStyle = '#4e392d';
-    ctx.fillRect(signX - 2, y - 48, 4, 48);
-    this._renderLanternGlow(ctx, signX, y - 50, 18, 'rgba(255, 210, 128, 0.85)', elapsedTime);
-
-    this._renderBadge(ctx, x - 22, y - 92, 'WATER MACHINERY', '#e8f9ff', 'rgba(136, 232, 246, 0.78)');
-    this._renderBadge(ctx, signX - 24, y - 66, 'ROUTES: UPPER / LOWER', '#ffe4b0', 'rgba(230, 195, 135, 0.82)');
     ctx.restore();
   }
 
-  _renderMachineryTank(ctx, offsetX, baseY, fillRatio, elapsedTime) {
-    ctx.save();
-    ctx.translate(offsetX, baseY);
-
-    ctx.fillStyle = 'rgba(18, 46, 72, 0.48)';
-    ctx.strokeStyle = 'rgba(164, 232, 246, 0.78)';
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.roundRect(-13, -48, 26, 48, 4);
-    ctx.fill();
-    ctx.stroke();
-
-    const waterH = 44 * fillRatio;
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(-11.5, -46, 23, 44, 3);
-    ctx.clip();
-
-    const grad = ctx.createLinearGradient(0, -waterH, 0, 0);
-    grad.addColorStop(0, 'rgba(148, 248, 255, 0.92)');
-    grad.addColorStop(1, 'rgba(28, 126, 172, 0.94)');
-    ctx.fillStyle = grad;
-    const wave = Math.sin(elapsedTime * 3.5 + offsetX) * 1.6;
-    ctx.beginPath();
-    ctx.moveTo(-12, 0);
-    ctx.lineTo(-12, -waterH + wave);
-    ctx.quadraticCurveTo(0, -waterH - wave, 12, -waterH + wave);
-    ctx.lineTo(12, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    // Rising bubbles
-    ctx.fillStyle = 'rgba(230, 254, 255, 0.75)';
-    for (let i = 0; i < 4; i++) {
-      const b = this.pipeBubbles[(i * 3 + (offsetX > 0 ? 1 : 0)) % this.pipeBubbles.length];
-      ctx.beginPath();
-      ctx.arc(b.offsetX * 0.7, -b.progress * waterH, b.radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
-    // Brass caps
-    ctx.fillStyle = '#c89b58';
-    ctx.fillRect(-14, -51, 28, 4);
-    ctx.fillRect(-14, -2, 28, 4);
-    ctx.restore();
-  }
-
-  _renderUpperCatwalk(ctx, plat, elapsedTime) {
+  _renderUpperCatwalk(ctx, plat) {
     if (!plat) return;
     ctx.save();
     this._renderDockChassis(ctx, plat, {
@@ -1180,10 +1066,6 @@ class LevelTwoEnvironment {
       deckTop: '#5b4c46',
       deckBot: '#322b2c',
     });
-
-    // Open Gate Archway #1 (Upper Winch Gate)
-    const gateX = plat.anchorX + 18;
-    this._renderEnvironmentalGate(ctx, gateX, plat.anchorY, 'UPPER GATE', '#ffd89a', 'rgba(242, 198, 124, 0.85)', elapsedTime);
     ctx.restore();
   }
 
@@ -1199,23 +1081,19 @@ class LevelTwoEnvironment {
       deckBot: '#342926',
     });
 
-    // Overhead water-conduit pipe bridging along upper deck right edge
-    ctx.strokeStyle = '#b4874b';
-    ctx.lineWidth = 4;
+    // Stone plinth for live SIPHON 4 & VESSEL D
+    ctx.fillStyle = '#364d63';
     ctx.beginPath();
-    ctx.moveTo(plat.left + 18, y);
-    ctx.lineTo(plat.left + 18, y - 42);
-    ctx.lineTo(plat.right - 22, y - 42);
-    ctx.lineTo(plat.right - 22, y);
-    ctx.stroke();
+    ctx.roundRect(plat.left + 38, y - 5, plat.right - plat.left - 82, 5, 2);
+    ctx.fill();
 
-    // Mooring winch post with coiled rope & warm lantern
-    const bollardX = plat.anchorX + 12;
+    // Mooring winch post with warm lantern at far right edge
+    const bollardX = plat.right - 22;
     ctx.fillStyle = '#4f3a2e';
-    ctx.fillRect(bollardX - 5, y - 26, 10, 26);
+    ctx.fillRect(bollardX - 4, y - 24, 8, 24);
     ctx.fillStyle = '#d4a35d';
-    ctx.fillRect(bollardX - 8, y - 28, 16, 4);
-    this._renderLanternGlow(ctx, bollardX, y - 34, 22, 'rgba(255, 206, 128, 0.88)', elapsedTime);
+    ctx.fillRect(bollardX - 7, y - 26, 14, 4);
+    this._renderLanternGlow(ctx, bollardX, y - 32, 20, 'rgba(255, 206, 128, 0.88)', elapsedTime);
     ctx.restore();
   }
 
@@ -1265,7 +1143,7 @@ class LevelTwoEnvironment {
     ctx.restore();
   }
 
-  _renderLowerSluiceDock(ctx, plat, elapsedTime) {
+  _renderLowerSluiceDock(ctx, plat) {
     if (!plat) return;
     ctx.save();
     this._renderDockChassis(ctx, plat, {
@@ -1274,10 +1152,6 @@ class LevelTwoEnvironment {
       deckTop: '#4c5e66',
       deckBot: '#293640',
     });
-
-    // Open Gate Archway #2 (Lower Aqueduct Gate)
-    const gateX = plat.anchorX + 8;
-    this._renderEnvironmentalGate(ctx, gateX, plat.anchorY, 'LOWER GATE', '#a8f8fd', 'rgba(128, 244, 250, 0.85)', elapsedTime);
     ctx.restore();
   }
 
@@ -1295,98 +1169,9 @@ class LevelTwoEnvironment {
       deckBot: '#392820',
     });
 
-    // Grand Harpoon-Winch Exit Archway
-    const exitX = plat.right - 68;
-    ctx.save();
-    ctx.translate(exitX, y);
-
-    const pulse = 0.65 + 0.35 * Math.sin(elapsedTime * 3.0);
-    const portalGlow = ctx.createRadialGradient(0, -38, 8, 0, -38, 56 * pulse);
-    portalGlow.addColorStop(0, 'rgba(255, 224, 146, 0.56)');
-    portalGlow.addColorStop(0.55, 'rgba(128, 244, 255, 0.25)');
-    portalGlow.addColorStop(1, 'rgba(128, 244, 255, 0)');
-    ctx.fillStyle = portalGlow;
-    ctx.beginPath();
-    ctx.arc(0, -38, 56 * pulse, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Twin winch-armored gate pillars
-    ctx.fillStyle = '#2b3d52';
-    ctx.fillRect(-24, -68, 9, 68);
-    ctx.fillRect(15, -68, 9, 68);
-    ctx.beginPath();
-    ctx.arc(0, -68, 24, Math.PI, 0);
-    ctx.fill();
-
-    // Brass harpoon crest & crown
-    ctx.fillStyle = '#d6a964';
-    ctx.beginPath();
-    ctx.roundRect(-28, -74, 56, 7, 3);
-    ctx.fill();
-
-    // Standby luminous exit portal field
-    const vortexGrad = ctx.createLinearGradient(0, -64, 0, 0);
-    vortexGrad.addColorStop(0, 'rgba(255, 226, 152, 0.82)');
-    vortexGrad.addColorStop(0.5, 'rgba(124, 238, 250, 0.72)');
-    vortexGrad.addColorStop(1, 'rgba(34, 118, 160, 0.72)');
-    ctx.fillStyle = vortexGrad;
-    ctx.beginPath();
-    ctx.arc(0, -60, 15, Math.PI, 0);
-    ctx.lineTo(15, 0);
-    ctx.lineTo(-15, 0);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255, 244, 198, 0.72)';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.ellipse(0, -30 + Math.sin(elapsedTime * 3.2) * 5, 10, 3.5, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.restore();
-
     this._renderLanternGlow(ctx, plat.left + 28, y - 28, 22, 'rgba(255, 206, 128, 0.85)', elapsedTime);
     ctx.fillStyle = '#4e392d';
     ctx.fillRect(plat.left + 26, y - 24, 4, 24);
-
-    this._renderBadge(ctx, exitX, y - 104, 'EXIT · HARPOON ARCH', '#ffe8aa', 'rgba(240, 206, 134, 0.94)');
-    ctx.restore();
-  }
-
-  /**
-   * Render an open passable mechanical gate archway (non-blocking visual landmark).
-   */
-  _renderEnvironmentalGate(ctx, x, y, label, textColor, borderColor, elapsedTime) {
-    ctx.save();
-    ctx.translate(x, y);
-
-    const pillarGrad = ctx.createLinearGradient(-12, -82, 12, 0);
-    pillarGrad.addColorStop(0, '#445c74');
-    pillarGrad.addColorStop(1, '#202f40');
-    ctx.fillStyle = pillarGrad;
-    ctx.fillRect(-15, -78, 7, 78);
-    ctx.fillRect(8, -78, 7, 78);
-
-    // Brass crossbar & counterweight pulley
-    ctx.fillStyle = '#c89b58';
-    ctx.beginPath();
-    ctx.roundRect(-19, -86, 38, 9, 3);
-    ctx.fill();
-
-    // Subtle open archway shimmer
-    const pulse = 0.35 + 0.25 * Math.sin(elapsedTime * 3.2);
-    ctx.strokeStyle = `rgba(148, 242, 255, ${pulse.toFixed(2)})`;
-    ctx.lineWidth = 1.4;
-    ctx.setLineDash([4, 4]);
-    ctx.strokeRect(-7, -76, 14, 74);
-    ctx.setLineDash([]);
-
-    ctx.fillStyle = textColor;
-    ctx.beginPath();
-    ctx.arc(0, -81.5, 3.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    this._renderBadge(ctx, 0, -104, label, textColor, borderColor);
     ctx.restore();
   }
 

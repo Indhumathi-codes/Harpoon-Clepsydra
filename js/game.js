@@ -44,6 +44,38 @@ class GameEngine {
     this.skyEnvironment = new SkyEnvironment();
     this.level2Env = new LevelTwoEnvironment();
 
+    this.level2 = new LevelTwo({
+      onTransferTick: (fillLevel) => this.sound.playDroplet(fillLevel),
+      onVesselMatched: (vesselKey, pct) => {
+        this.sound.playVesselFull();
+        if (vesselKey === 'B') {
+          this._showActionFeedback(`VESSEL B matched at ${pct}%! UPPER GATE unlocked.`);
+        } else if (vesselKey === 'C') {
+          this._showActionFeedback(`VESSEL C matched at ${pct}%! LOWER GATE unlocked.`);
+        } else if (vesselKey === 'D') {
+          this._showActionFeedback(`VESSEL D matched at ${pct}%! Ensure both gates are open to exit.`);
+        }
+      },
+      onGateOpened: (which) => {
+        this.sound.playGateOpen();
+        if (which === 'upper') {
+          this._showActionFeedback('UPPER GATE opened! Jump right to SIPHON 4 (B → D).');
+        } else {
+          this._showActionFeedback('LOWER GATE opened! Head to the EXIT Harpoon Arch.');
+        }
+      },
+      onExitReached: () => {
+        this.completeLevel();
+      },
+      onErrorFeedback: (msg) => {
+        this.sound.playError();
+        this._showActionFeedback(msg);
+      },
+      onActionFeedback: (msg) => {
+        this._showActionFeedback(msg);
+      },
+    });
+
     this.waterSiphon = new WaterSiphon({
       targetLevelB: 0.6,
       onDropletImpact: (fillLevel) => this.sound.playDroplet(fillLevel),
@@ -84,10 +116,6 @@ class GameEngine {
     this.player = new Player({
       dockOffsetX: 165,
       onAbyssFall: (platforms) => {
-        if (this.currentLevel === 2) {
-          this.player.respawnAtLastSafe(platforms);
-          return;
-        }
         this._handlePlayerDamage('Fell off the floating docks! -1 Life', true, platforms);
       },
     });
@@ -125,6 +153,19 @@ class GameEngine {
       levelLockNotice: uiRefs.levelLockNotice || null,
       hudSectorText: uiRefs.hudSectorText || null,
       statusBannerLabel: uiRefs.statusBannerLabel || null,
+      levelIntroKicker: uiRefs.levelIntroKicker || null,
+      levelIntroHeading: uiRefs.levelIntroHeading || null,
+      levelIntroMission: uiRefs.levelIntroMission || null,
+      levelIntroBadge1: uiRefs.levelIntroBadge1 || null,
+      levelIntroTip1: uiRefs.levelIntroTip1 || null,
+      levelIntroBadge2: uiRefs.levelIntroBadge2 || null,
+      levelIntroTip2: uiRefs.levelIntroTip2 || null,
+      levelFailedKicker: uiRefs.levelFailedKicker || null,
+      levelFailedHeading: uiRefs.levelFailedHeading || null,
+      levelCompleteKicker: uiRefs.levelCompleteKicker || null,
+      levelCompleteHeading: uiRefs.levelCompleteHeading || null,
+      levelCompleteSummary: uiRefs.levelCompleteSummary || null,
+      waterMeterLabel: uiRefs.waterMeterLabel || null,
       closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
       beginLevelBtn: uiRefs.beginLevelBtn || null,
       introTitleBtn: uiRefs.introTitleBtn || null,
@@ -359,11 +400,121 @@ class GameEngine {
     }
   }
 
+  _configureLevelCopy(levelNumber) {
+    const isL2 = levelNumber === 2;
+    const setText = (el, text) => {
+      if (el) el.textContent = text;
+    };
+    const setHtml = (el, html) => {
+      if (el) el.innerHTML = html;
+    };
+
+    if (isL2) {
+      setText(this.ui.levelIntroKicker, 'LEVEL 2 · THE SNAPPING WINCHES');
+      setText(this.ui.levelIntroHeading, 'MULTI-VESSEL SIPHONS');
+      setHtml(
+        this.ui.levelIntroMission,
+        'Fill <strong>VESSEL A</strong> via <strong>SIPHON 1</strong>, then transfer water across connected vessels ' +
+        '(<strong>A → B</strong>, <strong>B → C</strong>, and <strong>B → D</strong>). ' +
+        'Match <strong>B = 70%</strong> (UPPER GATE), <strong>C = 50%</strong> (LOWER GATE), and <strong>D = 40%</strong> to activate the EXIT.'
+      );
+      setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
+      setText(this.ui.levelIntroTip1, 'Press E (or INTERACT) near a siphon to start/pause transfer or vent an overshot vessel.');
+      setText(this.ui.levelIntroBadge2, '3 LIVES · 03:00');
+      setText(this.ui.levelIntroTip2, 'Watch the golden target bands on each glass vessel and follow the yellow arrow beacon!');
+      if (this.ui.beginLevelBtn) {
+        const lbl = this.ui.beginLevelBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'BEGIN LEVEL 2';
+      }
+      setText(this.ui.levelFailedKicker, 'LEVEL 2 FAILED');
+      setText(this.ui.levelFailedHeading, 'THE CLEPSYDRA HALTED');
+      if (this.ui.retryLevelBtn) {
+        const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'RETRY LEVEL 2';
+      }
+      setText(this.ui.levelCompleteKicker, 'SUCCESS · LEVEL 2 CLEARED');
+      setText(this.ui.levelCompleteHeading, 'THE SNAPPING WINCHES COMPLETE');
+      setText(
+        this.ui.levelCompleteSummary,
+        'All Level 2 water puzzles completed! You transferred water across Vessels A–D, unlocked both Upper and Lower Gates, and reached the Harpoon Arch exit.'
+      );
+      if (this.ui.continueNextLevelBtn) {
+        this.ui.continueNextLevelBtn.hidden = true;
+      }
+      if (this.ui.continueNotice) {
+        this.ui.continueNotice.textContent = 'Snapping winch hazards and Level 3 are coming in the next phase!';
+        this.ui.continueNotice.hidden = false;
+      }
+    } else {
+      setText(this.ui.levelIntroKicker, 'LEVEL 1 · BEGINNER DOCK');
+      setText(this.ui.levelIntroHeading, 'THE CLOUD DOCK');
+      setHtml(
+        this.ui.levelIntroMission,
+        'Navigate the calm sky-whale cloud docks and operate the winch-tether clepsydra. ' +
+        'Match <strong>VESSEL A</strong> to <strong>VESSEL B (60%)</strong>, open the gate, ' +
+        'pair opposite-polarity blocks (<strong>+</strong> &amp; <strong>&minus;</strong>), and reach the exit before time or lives run out.'
+      );
+      setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
+      setText(this.ui.levelIntroTip1, 'Move, jump, and interact with siphons, gates & blocks (or use mobile touch buttons).');
+      setText(this.ui.levelIntroBadge2, '3 LIVES · 02:00');
+      setText(this.ui.levelIntroTip2, 'Stay on floating platforms and step clear when overhead winch cables glow amber!');
+      if (this.ui.beginLevelBtn) {
+        const lbl = this.ui.beginLevelBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'BEGIN LEVEL 1';
+      }
+      setText(this.ui.levelFailedKicker, 'LEVEL 1 FAILED');
+      setText(this.ui.levelFailedHeading, 'THE CLEPSYDRA HALTED');
+      if (this.ui.retryLevelBtn) {
+        const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'RETRY LEVEL 1';
+      }
+      setText(this.ui.levelCompleteKicker, 'SUCCESS · LEVEL 1 CLEARED');
+      setText(this.ui.levelCompleteHeading, 'THE CLOUD DOCK COMPLETE');
+      setText(
+        this.ui.levelCompleteSummary,
+        'All Level 1 objectives completed! You balanced Vessels A & B, unlocked the gate, paired the polarity bridge, and reached the Cloud Dock exit.'
+      );
+      if (this.ui.continueNextLevelBtn) {
+        this.ui.continueNextLevelBtn.hidden = false;
+      }
+      if (this.ui.continueNotice) {
+        this.ui.continueNotice.hidden = true;
+      }
+    }
+
+    const stepTexts = isL2
+      ? [
+          'Fill VESSEL A via SIPHON 1.',
+          'Match VESSEL B (70%) & VESSEL C (50%).',
+          'Open the UPPER GATE on the winch catwalk.',
+          'Match VESSEL D (40%) & open LOWER GATE.',
+          'Reach the EXIT Harpoon Arch.',
+        ]
+      : [
+          'Find and operate the water siphon.',
+          'Match the vessel water levels.',
+          'Open the matching gate.',
+          'Pair opposite-polarity blocks to create a stable bridge.',
+          'Reach the exit.',
+        ];
+    if (this.ui.objectiveSteps && this.ui.objectiveSteps.length) {
+      for (let i = 0; i < this.ui.objectiveSteps.length; i++) {
+        const stepEl = this.ui.objectiveSteps[i];
+        const txtEl = stepEl ? stepEl.querySelector('.obj-step-text') : null;
+        if (txtEl && stepTexts[i]) {
+          txtEl.textContent = stepTexts[i];
+        }
+      }
+    }
+  }
+
   /**
    * Reset all Level 1 entities, lives, timer, and objective steps.
    */
   resetLevelOne() {
     this._applyLevelMetadata(1);
+    this._configureLevelCopy(1);
+    this.levelDuration = 120;
     this.lives = this.maxLives;
     this.timeRemaining = this.levelDuration;
     this.completedSteps = [false, false, false, false, false];
@@ -378,6 +529,9 @@ class GameEngine {
     }
     if (this.ui.continueNotice) {
       this.ui.continueNotice.hidden = true;
+    }
+    if (this.ui.waterMeterLabel) {
+      this.ui.waterMeterLabel.textContent = 'A / B';
     }
 
     this.waterSiphon.reset();
@@ -398,29 +552,83 @@ class GameEngine {
     this._lastHintText = null;
 
     this._syncObjectiveHUD();
-    this._syncInteractionUI();
+    if (this.currentLevel === 2) {
+      this._syncLevelTwoUI();
+    } else {
+      this._syncInteractionUI();
+    }
   }
 
   /**
-   * Trigger interaction with the closest nearby interactive object (Siphon, Gate, or Polarity Block).
+   * Reset all Level 2 vessels, siphons, gates, lives, timer, and objective steps.
+   */
+  resetLevelTwo() {
+    this._applyLevelMetadata(2);
+    this._configureLevelCopy(2);
+    this.levelDuration = 180;
+    this.lives = this.maxLives;
+    this.timeRemaining = this.levelDuration;
+    this.completedSteps = [false, false, false, false, false];
+    this.currentObjectiveStep = 1;
+    this._objectiveFeedbackTimer = 0;
+    this._actionFeedbackTimer = 0;
+    this._actionFeedbackText = '';
+    this._damageFlashTimer = 0;
+
+    if (this.ui.objectiveFeedback) {
+      this.ui.objectiveFeedback.hidden = true;
+    }
+
+    this.level2.reset();
+    const l2Platforms = this.level2Env.getPlatforms(this.elapsedTime);
+    this.level2.update(0, l2Platforms, null);
+    const startPlat = l2Platforms[0];
+    this.player.clearInput();
+    this.player.invulnerabilityTimer = 0;
+    this.player.isInvulnerable = false;
+    this.player.facing = 1;
+    this.player.respawnOnPlatform(startPlat, -15);
+
+    this._lastSiphonActive = null;
+    this._lastSiphonNear = null;
+    this._lastSiphonMatched = null;
+    this._lastSiphonOvershot = null;
+    this._lastWaterText = null;
+    this._lastLives = null;
+    this._lastTimerText = null;
+    this._lastHintText = null;
+
+    this._syncObjectiveHUD();
+    this._syncLevelTwoUI();
+  }
+
+  /**
+   * Trigger interaction with the closest nearby interactive object in the active level.
    */
   handleInteract() {
-    if (
-      this.scene !== 'gameplay' ||
-      this.levelStatus !== 'playing' ||
-      this.isInstructionsOpen ||
-      this.currentLevel !== 1
-    ) {
+    if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
       return;
     }
     this.sound.unlock();
+    if (this.currentLevel === 2) {
+      const outcome = this.level2.tryInteract(this.player);
+      if (outcome.handled && outcome.kind === 'siphon' && outcome.toggled) {
+        this.sound.playSiphonToggle(Boolean(outcome.active));
+      }
+      this._syncLevelTwoUI();
+      return;
+    }
     const outcome = this.level1.tryInteract(this.player, this.waterSiphon);
     if (outcome.handled && outcome.kind === 'siphon' && outcome.result) {
       if (outcome.result.toggled && !outcome.result.overshot) {
         this.sound.playSiphonToggle(outcome.result.active);
       }
     }
-    this._syncInteractionUI();
+    if (this.currentLevel === 2) {
+      this._syncLevelTwoUI();
+    } else {
+      this._syncInteractionUI();
+    }
   }
 
   /**
@@ -457,7 +665,11 @@ class GameEngine {
       this.closeInstructions();
     }
 
-    this._syncInteractionUI();
+    if (this.currentLevel === 2) {
+      this._syncLevelTwoUI();
+    } else {
+      this._syncInteractionUI();
+    }
     window.requestAnimationFrame(() => this.resize());
   }
 
@@ -505,7 +717,11 @@ class GameEngine {
       this.player.isGrounded = false;
       this.player.groundedPlatformId = null;
     }
-    this._syncInteractionUI();
+    if (this.currentLevel === 2) {
+      this._syncLevelTwoUI();
+    } else {
+      this._syncInteractionUI();
+    }
   }
 
   /**
@@ -701,6 +917,106 @@ class GameEngine {
     this._syncObjectiveHUD();
   }
 
+  _computeLevelTwoHint(progress) {
+    if (this._actionFeedbackTimer > 0 && this._actionFeedbackText) {
+      return this._actionFeedbackText;
+    }
+    const hintKey = this.level2.actionHint;
+    const map = {
+      s1: `Step 1: ${hintKey} at SIPHON 1 to fill VESSEL A (${this.level2.getVesselPercent('A')}%).`,
+      s2: `Step 2: ${hintKey} at SIPHON 2 (A → B) to bring VESSEL B to 70% (now ${this.level2.getVesselPercent('B')}%).`,
+      s3: `Step 2: ${hintKey} at SIPHON 3 (B → C) to match VESSEL C at 50% (now ${this.level2.getVesselPercent('C')}%).`,
+      upperGate: `Step 3: Climb to the upper catwalk and ${hintKey} to open UPPER GATE!`,
+      s4: `Step 4: ${hintKey} at SIPHON 4 (B → D) to match VESSEL D at 40% (now ${this.level2.getVesselPercent('D')}%).`,
+      lowerGate: `Step 4: Drop to the lower sluice dock and ${hintKey} to open LOWER GATE!`,
+      exit: 'Step 5: All vessels & gates balanced! Step into the EXIT Harpoon Arch!',
+    };
+    return map[progress.highlightId] || 'Balance Vessels A–D and open both gates to reach the EXIT.';
+  }
+
+  _syncLevelTwoUI() {
+    const progress = this.level2.getProgressState();
+    const activeSiphon = progress.anyActiveSiphon;
+    const focusKey = progress.focusVessel;
+    const focusVessel = this.level2.vessels[focusKey];
+    const pct = this.level2.getVesselPercent(focusKey);
+    const targetPct = focusVessel.targetMatch !== null ? Math.round(focusVessel.targetMatch * 100) : 100;
+    const waterText = `${pct}% / ${targetPct}%`;
+    const matched = focusVessel.matched;
+    const nearAny = this.level2.hasNearbyInteraction();
+
+    if (this.ui.waterMeterLabel) {
+      this.ui.waterMeterLabel.textContent = focusVessel.targetMatch !== null ? `${focusKey} / ${targetPct}%` : 'VESSEL A';
+    }
+    if (this.ui.waterLevelIndicator) {
+      this.ui.waterLevelIndicator.dataset.full = String(matched);
+    }
+    if (this.ui.waterLevelBar) {
+      this.ui.waterLevelBar.style.width = `${pct}%`;
+    }
+    if (this.ui.waterLevelValue) {
+      this.ui.waterLevelValue.textContent = waterText;
+    }
+
+    if (this.ui.siphonStatusPill) {
+      const allMatched = this.level2.vessels.B.matched && this.level2.vessels.C.matched && this.level2.vessels.D.matched;
+      this.ui.siphonStatusPill.dataset.active = String(Boolean(activeSiphon));
+      this.ui.siphonStatusPill.dataset.full = String(allMatched && !activeSiphon);
+      this.ui.siphonStatusPill.textContent = activeSiphon
+        ? `${activeSiphon.label}: ${activeSiphon.flowLabel}`
+        : (allMatched ? 'VESSELS BALANCED' : 'SIPHON: IDLE');
+    }
+
+    if (this.ui.touchInteractBtn) {
+      this.ui.touchInteractBtn.classList.toggle('is-in-range', nearAny);
+      this.ui.touchInteractBtn.classList.toggle('is-active', Boolean(activeSiphon));
+    }
+
+    if (this._lastLives !== this.lives) {
+      if (this.ui.livesHearts) {
+        this.ui.livesHearts.textContent = '♥'.repeat(this.lives) + '♡'.repeat(this.maxLives - this.lives);
+      }
+      if (this.ui.livesValue) {
+        this.ui.livesValue.textContent = String(this.lives);
+      }
+      this._lastLives = this.lives;
+    }
+    if (this.ui.livesIndicator) {
+      this.ui.livesIndicator.dataset.damaged = String(this._damageFlashTimer > 0);
+    }
+
+    const timerText = this._formatTimer(this.timeRemaining);
+    if (this._lastTimerText !== timerText) {
+      if (this.ui.timerValue) {
+        this.ui.timerValue.textContent = timerText;
+      }
+      if (this.ui.timerIndicator) {
+        this.ui.timerIndicator.dataset.urgent = String(this.timeRemaining <= 20);
+      }
+      this._lastTimerText = timerText;
+    }
+
+    const hintText = this._computeLevelTwoHint(progress);
+    if (this.ui.gameplayHintText && this._lastHintText !== hintText) {
+      this.ui.gameplayHintText.textContent = hintText;
+      this._lastHintText = hintText;
+    }
+
+    const stepMsgs = [
+      '✓ Step 1 complete! Transfer water at SIPHON 2 & 3.',
+      '✓ Step 2 complete! Open the UPPER GATE.',
+      '✓ Step 3 complete! Fill VESSEL D at SIPHON 4.',
+      '✓ Step 4 complete! Reach the EXIT Harpoon Arch.',
+      '✓ Level 2 complete!',
+    ];
+    for (let i = 0; i < 4; i++) {
+      if (progress.completed[i] && !this.completedSteps[i]) {
+        this.completeObjectiveStep(i + 1, stepMsgs[i]);
+      }
+    }
+    this._syncObjectiveHUD();
+  }
+
   /**
    * Transition from Title Screen into Level 1 Introduction card.
    */
@@ -739,7 +1055,11 @@ class GameEngine {
     this.sound.unlock();
     this._setModalOpen(this.ui.levelFailedPanel, false);
     this._setModalOpen(this.ui.levelCompletePanel, false);
-    this.resetLevelOne();
+    if (this.currentLevel === 2) {
+      this.resetLevelTwo();
+    } else {
+      this.resetLevelOne();
+    }
     this.levelStatus = 'playing';
     this.player.canMove = true;
     if (document.activeElement instanceof HTMLElement) {
@@ -762,7 +1082,7 @@ class GameEngine {
 
     const doneCount = this.completedSteps.filter(Boolean).length;
     if (this.ui.failReasonText) {
-      this.ui.failReasonText.textContent = reason || 'Level 1 failed. Try again!';
+      this.ui.failReasonText.textContent = reason || `Level ${this.currentLevel} failed. Try again!`;
     }
     if (this.ui.failStepsStat) {
       this.ui.failStepsStat.textContent = `${doneCount} / 5`;
@@ -781,6 +1101,31 @@ class GameEngine {
     if (this.levelStatus !== 'playing') {
       return;
     }
+    if (this.currentLevel === 2) {
+      const l2Done =
+        this.level2.upperGateOpen &&
+        this.level2.lowerGateOpen &&
+        this.level2.vessels.D.matched;
+      if (!l2Done) {
+        return;
+      }
+      this.completeObjectiveStep(5, '✓ Level 2 complete!');
+      this.levelStatus = 'completed';
+      this.player.canMove = false;
+      this.player.clearInput();
+      this._clearTouchPressedStates();
+      this.sound.playLevelComplete();
+
+      if (this.ui.successLivesStat) {
+        this.ui.successLivesStat.textContent = `${this.lives} / ${this.maxLives}`;
+      }
+      if (this.ui.successTimeStat) {
+        this.ui.successTimeStat.textContent = this._formatTimer(this.timeRemaining);
+      }
+      this._setModalOpen(this.ui.levelCompletePanel, true);
+      return;
+    }
+
     const prereqsDone =
       this.waterSiphon.isMatched &&
       this.level1.gateOpen &&
@@ -837,27 +1182,12 @@ class GameEngine {
     if (this.ui.levelLockNotice) {
       this.ui.levelLockNotice.hidden = true;
     }
-    this._setModalOpen(this.ui.levelIntroPanel, false);
+    this.resetLevelTwo();
+    this.levelStatus = 'intro';
+    this.setScene('gameplay');
     this._setModalOpen(this.ui.levelFailedPanel, false);
     this._setModalOpen(this.ui.levelCompletePanel, false);
-
-    this._applyLevelMetadata(2);
-    this.levelStatus = 'playing';
-
-    const startPlat = this.level2Env.getStartPlatform(this.elapsedTime);
-    this.player.clearInput();
-    this.player.invulnerabilityTimer = 0;
-    this.player.isInvulnerable = false;
-    this.player.facing = 1;
-    this.player.respawnOnPlatform(startPlat, -15);
-    this.player.canMove = true;
-
-    this.setScene('gameplay');
-    if (this.ui.gameplayHintText) {
-      const hint = 'Explore the storm-amber dockyard from START across the Upper Winch Gantry or Lower Aqueduct routes to the EXIT arch.';
-      this.ui.gameplayHintText.textContent = hint;
-      this._lastHintText = hint;
-    }
+    this._setModalOpen(this.ui.levelIntroPanel, true);
     return true;
   }
 
@@ -921,6 +1251,7 @@ class GameEngine {
     const hint = isMobileControls ? 'Tap INTERACT' : 'Press E';
     this.waterSiphon.actionHint = hint;
     this.level1.actionHint = hint;
+    this.level2.actionHint = hint;
 
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
     this.width = rect.width;
@@ -1113,10 +1444,35 @@ class GameEngine {
 
     if (this.scene === 'gameplay' && this.currentLevel === 2) {
       this.level2Env.update(dt, this.elapsedTime);
+      const l2Platforms = this.level2Env.getPlatforms(this.elapsedTime);
+
       if (this.levelStatus === 'playing' && !this.isInstructionsOpen) {
-        const l2Platforms = this.level2Env.getPlatforms(this.elapsedTime);
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        if (this.timeRemaining <= 0) {
+          this.failLevel('Time expired! The Clepsydra sands ran dry.');
+        }
+
         this.player.update(dt, l2Platforms, this.virtualWidth, this.virtualHeight);
+        this.level2.enforceGateBarriers(this.player);
+        this.level2.update(dt, l2Platforms, this.player);
+      } else {
+        this.level2.update(0, l2Platforms, this.player);
       }
+
+      if (this._objectiveFeedbackTimer > 0) {
+        this._objectiveFeedbackTimer = Math.max(0, this._objectiveFeedbackTimer - dt);
+        if (this._objectiveFeedbackTimer === 0 && this.ui.objectiveFeedback) {
+          this.ui.objectiveFeedback.hidden = true;
+        }
+      }
+      if (this._actionFeedbackTimer > 0) {
+        this._actionFeedbackTimer = Math.max(0, this._actionFeedbackTimer - dt);
+      }
+      if (this._damageFlashTimer > 0) {
+        this._damageFlashTimer = Math.max(0, this._damageFlashTimer - dt);
+      }
+
+      this._syncLevelTwoUI();
       return;
     }
 
@@ -1189,6 +1545,7 @@ class GameEngine {
 
     if (this.scene === 'gameplay' && this.currentLevel === 2) {
       this.level2Env.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
+      this.level2.render(ctx);
       this.player.render(ctx);
     } else {
       this.skyEnvironment.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
@@ -1258,6 +1615,19 @@ document.addEventListener('DOMContentLoaded', () => {
     levelLockNotice: document.getElementById('level-lock-notice'),
     hudSectorText: document.getElementById('hud-sector-text'),
     statusBannerLabel: document.getElementById('status-banner-label'),
+    levelIntroKicker: document.getElementById('level-intro-kicker'),
+    levelIntroHeading: document.getElementById('level-intro-heading'),
+    levelIntroMission: document.getElementById('level-intro-mission'),
+    levelIntroBadge1: document.getElementById('level-intro-badge-1'),
+    levelIntroTip1: document.getElementById('level-intro-tip-1'),
+    levelIntroBadge2: document.getElementById('level-intro-badge-2'),
+    levelIntroTip2: document.getElementById('level-intro-tip-2'),
+    levelFailedKicker: document.getElementById('level-failed-kicker'),
+    levelFailedHeading: document.getElementById('level-failed-heading'),
+    levelCompleteKicker: document.getElementById('level-complete-kicker'),
+    levelCompleteHeading: document.getElementById('level-complete-heading'),
+    levelCompleteSummary: document.getElementById('level-complete-summary'),
+    waterMeterLabel: document.getElementById('water-meter-label'),
     closeInstructionsBtn: document.getElementById('close-instructions-btn'),
     beginLevelBtn: document.getElementById('begin-level-btn'),
     introTitleBtn: document.getElementById('intro-title-btn'),
@@ -1307,6 +1677,7 @@ document.addEventListener('DOMContentLoaded', () => {
     player: engine.player,
     waterSiphon: engine.waterSiphon,
     level1: engine.level1,
+    level2: engine.level2,
     level2Env: engine.level2Env,
     sound: engine.sound,
   };

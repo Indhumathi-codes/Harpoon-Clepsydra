@@ -10,6 +10,7 @@
   <script defer src="js/waterSiphon.js"></script>
   <script defer src="js/level1.js"></script>
   <script defer src="js/level2Environment.js"></script>
+  <script defer src="js/level2.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/game.js"></script>
 </head>
@@ -206,14 +207,14 @@
         >
           <div class="how-to-play-card level-modal-card" role="dialog" aria-modal="true" aria-labelledby="level-intro-heading">
             <div class="card-header">
-              <span class="card-kicker">LEVEL 1 &middot; BEGINNER DOCK</span>
+              <span id="level-intro-kicker" class="card-kicker">LEVEL 1 &middot; BEGINNER DOCK</span>
               <h2 id="level-intro-heading" class="card-title">THE CLOUD DOCK</h2>
             </div>
 
             <div class="card-body">
               <div class="objective-box">
                 <h3>YOUR MISSION</h3>
-                <p>
+                <p id="level-intro-mission">
                   Navigate the calm sky-whale cloud docks and operate the winch-tether clepsydra.
                   Match <strong>VESSEL A</strong> to <strong>VESSEL B (60%)</strong>, open the gate,
                   pair opposite-polarity blocks (<strong>+</strong> &amp; <strong>&minus;</strong>), and reach the exit before time or lives run out.
@@ -222,12 +223,12 @@
 
               <div class="intro-tips-grid">
                 <div class="intro-tip">
-                  <span class="intro-badge">A / D &middot; Space &middot; E</span>
-                  <p>Move, jump, and interact with siphons, gates &amp; blocks (or use mobile touch buttons).</p>
+                  <span id="level-intro-badge-1" class="intro-badge">A / D &middot; Space &middot; E</span>
+                  <p id="level-intro-tip-1">Move, jump, and interact with siphons, gates &amp; blocks (or use mobile touch buttons).</p>
                 </div>
                 <div class="intro-tip">
-                  <span class="intro-badge intro-badge--warn">3 LIVES &middot; 02:00</span>
-                  <p>Stay on floating platforms and step clear when overhead winch cables glow amber!</p>
+                  <span id="level-intro-badge-2" class="intro-badge intro-badge--warn">3 LIVES &middot; 02:00</span>
+                  <p id="level-intro-tip-2">Stay on floating platforms and step clear when overhead winch cables glow amber!</p>
                 </div>
               </div>
             </div>
@@ -254,7 +255,7 @@
         >
           <div class="how-to-play-card level-modal-card level-modal-card--fail" role="dialog" aria-modal="true" aria-labelledby="level-failed-heading">
             <div class="card-header">
-              <span class="card-kicker card-kicker--fail">LEVEL 1 FAILED</span>
+              <span id="level-failed-kicker" class="card-kicker card-kicker--fail">LEVEL 1 FAILED</span>
               <h2 id="level-failed-heading" class="card-title">THE CLEPSYDRA HALTED</h2>
             </div>
             <div class="card-body">
@@ -294,11 +295,11 @@
         >
           <div class="how-to-play-card level-modal-card level-modal-card--success" role="dialog" aria-modal="true" aria-labelledby="level-complete-heading">
             <div class="card-header">
-              <span class="card-kicker card-kicker--success">SUCCESS &middot; LEVEL 1 CLEARED</span>
+              <span id="level-complete-kicker" class="card-kicker card-kicker--success">SUCCESS &middot; LEVEL 1 CLEARED</span>
               <h2 id="level-complete-heading" class="card-title">THE CLOUD DOCK COMPLETE</h2>
             </div>
             <div class="card-body">
-              <p class="modal-summary-text">
+              <p id="level-complete-summary" class="modal-summary-text">
                 All Level 1 objectives completed! You balanced Vessels A &amp; B, unlocked the gate,
                 paired the polarity bridge, and reached the Cloud Dock exit.
               </p>
@@ -354,7 +355,7 @@
                 <span id="timer-value" class="hud-stat-num">02:00</span>
               </div>
               <div id="water-level-indicator" class="water-meter-pill" data-full="false" aria-live="polite">
-                <span class="water-meter-label">A / B</span>
+                <span id="water-meter-label" class="water-meter-label">A / B</span>
                 <span class="water-meter-track" aria-hidden="true">
                   <span id="water-level-bar" class="water-meter-fill"></span>
                 </span>
