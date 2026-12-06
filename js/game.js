@@ -651,7 +651,7 @@ class GameEngine {
         '<strong>GATE I &amp; II</strong>, dodge snapping winch cables, form the <strong>Heart Bridge (&minus; &harr; +)</strong>, ' +
         'and awaken the <strong>Sky-Whale Heart</strong>!'
       );
-      setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
+      setText(this.ui.levelIntroBadge1, '← / → · Space · E');
       setText(this.ui.levelIntroTip1, 'Press E / INTERACT to toggle siphons, open gates, carry + / − polarity blocks, and awaken the Heart.');
       setText(this.ui.levelIntroBadge2, '3 LIVES · 03:30');
       setText(this.ui.levelIntroTip2, 'Watch overhead winch cables: step out of the dashed amber column before they snap!');
@@ -698,7 +698,7 @@ class GameEngine {
         '<strong>A → B (70%)</strong>, <strong>B → C (50%)</strong>, and <strong>B → D (40%)</strong> to unlock both gates, ' +
         'pair <strong>NEG (−)</strong> with <strong>POS (+)</strong> to build the exit bridge, and dodge snapping winch cables!'
       );
-      setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
+      setText(this.ui.levelIntroBadge1, '← / → · Space · E');
       setText(this.ui.levelIntroTip1, 'Press E / INTERACT to operate siphons, open gates, and pick up or place + / − polarity blocks.');
       setText(this.ui.levelIntroBadge2, '3 LIVES · 03:00');
       setText(this.ui.levelIntroTip2, 'Step clear when overhead moving winch cables glow amber & chime before snapping!');
@@ -751,7 +751,7 @@ class GameEngine {
         'Match <strong>VESSEL A</strong> to <strong>VESSEL B (60%)</strong>, open the gate, ' +
         'pair opposite-polarity blocks (<strong>+</strong> &amp; <strong>&minus;</strong>), and reach the exit before time or lives run out.'
       );
-      setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
+      setText(this.ui.levelIntroBadge1, '← / → · Space · E');
       setText(this.ui.levelIntroTip1, 'Move, jump, and interact with siphons, gates & blocks (or use mobile touch buttons).');
       setText(this.ui.levelIntroBadge2, '3 LIVES · 02:00');
       setText(this.ui.levelIntroTip2, 'Stay on floating platforms and step clear when overhead winch cables glow amber!');
@@ -1950,24 +1950,20 @@ class GameEngine {
   _resolveInputAction(event) {
     const code = event.code || '';
     const key = event.key ? event.key.toLowerCase() : '';
-    if (code === 'KeyA' || code === 'ArrowLeft' || key === 'a' || key === 'arrowleft') {
-      return { action: 'left', token: code || (key === 'a' ? 'KeyA' : 'ArrowLeft') };
+    if (code === 'ArrowLeft' || key === 'arrowleft') {
+      return { action: 'left', token: 'ArrowLeft' };
     }
-    if (code === 'KeyD' || code === 'ArrowRight' || key === 'd' || key === 'arrowright') {
-      return { action: 'right', token: code || (key === 'd' ? 'KeyD' : 'ArrowRight') };
+    if (code === 'ArrowRight' || key === 'arrowright') {
+      return { action: 'right', token: 'ArrowRight' };
     }
-    if (
-      code === 'Space' ||
-      code === 'KeyW' ||
-      code === 'ArrowUp' ||
-      key === ' ' ||
-      key === 'w' ||
-      key === 'arrowup'
-    ) {
+    if (code === 'Space' || code === 'ArrowUp' || key === ' ' || key === 'arrowup') {
       return {
         action: 'jump',
-        token: code || (key === 'w' ? 'KeyW' : (key === 'arrowup' ? 'ArrowUp' : 'Space')),
+        token: code === 'ArrowUp' || key === 'arrowup' ? 'ArrowUp' : 'Space',
       };
+    }
+    if (code === 'ArrowDown' || key === 'arrowdown') {
+      return { action: 'scrollBlock', token: 'ArrowDown' };
     }
     if (code === 'KeyE' || key === 'e') {
       return { action: 'interact', token: 'KeyE' };
@@ -1981,16 +1977,19 @@ class GameEngine {
       return;
     }
 
+    const resolved = this._resolveInputAction(event);
+    if (this.scene === 'gameplay' && resolved && (resolved.token.startsWith('Arrow') || resolved.token === 'Space')) {
+      event.preventDefault();
+    }
+
     if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
       return;
     }
 
-    const resolved = this._resolveInputAction(event);
     if (!resolved) {
       return;
     }
 
-    event.preventDefault();
     if (resolved.action === 'left') {
       this._heldLeftKeys.add(resolved.token);
       this.player.setMoveInput('left', true);
@@ -2001,6 +2000,7 @@ class GameEngine {
       this._heldJumpKeys.add(resolved.token);
       this.player.setJumpInput(true);
     } else if (resolved.action === 'interact' && !event.repeat) {
+      event.preventDefault();
       this.handleInteract();
     }
   }
