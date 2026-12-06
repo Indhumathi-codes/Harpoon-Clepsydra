@@ -559,24 +559,29 @@ class GameEngine {
         const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
         if (lbl) lbl.textContent = 'RETRY LEVEL 3';
       }
-      setText(this.ui.levelCompleteKicker, 'FINAL VICTORY · HARPOON CLEPSYDRA');
-      setText(this.ui.levelCompleteHeading, 'THE SKY-WHALE HEART AWAKENED');
+      setText(this.ui.levelCompleteKicker, 'FINAL VICTORY · ALL 3 LEVELS CLEARED');
+      setText(this.ui.levelCompleteHeading, 'THE SKY-WHALE HEART RESTORED');
       setText(
         this.ui.levelCompleteSummary,
-        'You harmonized every vessel, stabilized both polarity bridges, braved the snapping winches, and restored the Sky-Whale Heart!'
+        'From the Cloud Dock and the Snapping Winches to the Sky-Whale Heart, you conquered every clepsydra, polarity bridge, and winch hazard across all three levels!'
       );
       if (this.ui.continueNextLevelBtn) {
-        this.ui.continueNextLevelBtn.hidden = true;
-        this.ui.continueNextLevelBtn.style.display = 'none';
+        this.ui.continueNextLevelBtn.hidden = false;
+        this.ui.continueNextLevelBtn.style.display = '';
+        const btnLabel = this.ui.continueNextLevelBtn.querySelector('.btn-label');
+        if (btnLabel) btnLabel.textContent = 'PLAY AGAIN';
       }
       if (this.ui.replayLevelBtn) {
-        const replayLabel = this.ui.replayLevelBtn.querySelector('.btn-label');
-        if (replayLabel) replayLabel.textContent = 'REPLAY LEVEL 3';
+        this.ui.replayLevelBtn.hidden = true;
+        this.ui.replayLevelBtn.style.display = 'none';
+      }
+      if (this.ui.successTitleBtn) {
+        const titleLabel = this.ui.successTitleBtn.querySelector('.btn-label');
+        if (titleLabel) titleLabel.textContent = 'MAIN MENU';
       }
       if (this.ui.continueNotice) {
-        this.ui.continueNotice.textContent =
-          'Congratulations, Dockmaster! You have completed all three chapters of Harpoon Clepsydra.';
-        this.ui.continueNotice.hidden = false;
+        this.ui.continueNotice.textContent = '';
+        this.ui.continueNotice.hidden = true;
       }
     } else if (isL2) {
       setText(this.ui.levelIntroKicker, 'LEVEL 2 · THE SNAPPING WINCHES');
@@ -616,10 +621,16 @@ class GameEngine {
         }
       }
       if (this.ui.replayLevelBtn) {
+        this.ui.replayLevelBtn.hidden = false;
+        this.ui.replayLevelBtn.style.display = '';
         const replayLabel = this.ui.replayLevelBtn.querySelector('.btn-label');
         if (replayLabel) {
           replayLabel.textContent = 'REPLAY LEVEL';
         }
+      }
+      if (this.ui.successTitleBtn) {
+        const titleLabel = this.ui.successTitleBtn.querySelector('.btn-label');
+        if (titleLabel) titleLabel.textContent = 'TITLE MENU';
       }
       if (this.ui.continueNotice) {
         this.ui.continueNotice.textContent = '';
@@ -657,6 +668,18 @@ class GameEngine {
       if (this.ui.continueNextLevelBtn) {
         this.ui.continueNextLevelBtn.hidden = false;
         this.ui.continueNextLevelBtn.style.display = '';
+        const btnLabel = this.ui.continueNextLevelBtn.querySelector('.btn-label');
+        if (btnLabel) btnLabel.textContent = 'CONTINUE';
+      }
+      if (this.ui.replayLevelBtn) {
+        this.ui.replayLevelBtn.hidden = false;
+        this.ui.replayLevelBtn.style.display = '';
+        const replayLabel = this.ui.replayLevelBtn.querySelector('.btn-label');
+        if (replayLabel) replayLabel.textContent = 'REPLAY';
+      }
+      if (this.ui.successTitleBtn) {
+        const titleLabel = this.ui.successTitleBtn.querySelector('.btn-label');
+        if (titleLabel) titleLabel.textContent = 'TITLE MENU';
       }
       if (this.ui.continueNotice) {
         this.ui.continueNotice.hidden = true;
@@ -1490,7 +1513,7 @@ class GameEngine {
 
       if (this.ui.levelCompleteSummary) {
         this.ui.levelCompleteSummary.textContent =
-          `Final Victory! All 5 / 5 objectives cleared across the Sky-Whale Heart — vessels synchronized, dual polarity bridges locked, winches braved, and the Heart awakened with ${this.lives} / ${this.maxLives} lives left!`;
+          `From the Cloud Dock and the Snapping Winches to the Sky-Whale Heart, you conquered all three levels and restored the Sky-Whale Heart with ${this.lives} / ${this.maxLives} lives left!`;
       }
       if (this.ui.successLivesStat) {
         this.ui.successLivesStat.textContent = `${this.lives} / ${this.maxLives}`;
@@ -1575,6 +1598,12 @@ class GameEngine {
       this.sound.playGateOpen();
       this._setModalOpen(this.ui.levelCompletePanel, false);
       this.startLevelTwo();
+      return;
+    }
+    if (this.currentLevel === 3) {
+      this.sound.playGateOpen();
+      this._setModalOpen(this.ui.levelCompletePanel, false);
+      this.startGame();
       return;
     }
     if (this.currentLevel === 2) {
