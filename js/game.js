@@ -30,8 +30,10 @@ class GameEngine {
     this.maxDeltaTime = 0.1;
 
     this.scene = 'title';
+    this.currentLevel = 1;
     this.levelStatus = 'idle'; // 'idle' | 'intro' | 'playing' | 'failed' | 'completed'
     this.isInstructionsOpen = false;
+    this.level2Unlocked = this._loadLevel2Unlocked();
 
     this.maxLives = 3;
     this.lives = this.maxLives;
@@ -40,6 +42,7 @@ class GameEngine {
 
     this.sound = new SoundManager();
     this.skyEnvironment = new SkyEnvironment();
+    this.level2Env = new LevelTwoEnvironment();
 
     this.waterSiphon = new WaterSiphon({
       targetLevelB: 0.6,
@@ -81,6 +84,10 @@ class GameEngine {
     this.player = new Player({
       dockOffsetX: 165,
       onAbyssFall: (platforms) => {
+        if (this.currentLevel === 2) {
+          this.player.respawnAtLastSafe(platforms);
+          return;
+        }
         this._handlePlayerDamage('Fell off the floating docks! -1 Life', true, platforms);
       },
     });
@@ -112,6 +119,12 @@ class GameEngine {
       levelCompletePanel: uiRefs.levelCompletePanel || null,
       startBtn: uiRefs.startBtn || null,
       instructionsBtn: uiRefs.instructionsBtn || null,
+      level2Btn: uiRefs.level2Btn || null,
+      level2BtnOrnament: uiRefs.level2BtnOrnament || null,
+      level2BtnLabel: uiRefs.level2BtnLabel || null,
+      levelLockNotice: uiRefs.levelLockNotice || null,
+      hudSectorText: uiRefs.hudSectorText || null,
+      statusBannerLabel: uiRefs.statusBannerLabel || null,
       closeInstructionsBtn: uiRefs.closeInstructionsBtn || null,
       beginLevelBtn: uiRefs.beginLevelBtn || null,
       introTitleBtn: uiRefs.introTitleBtn || null,
@@ -160,6 +173,7 @@ class GameEngine {
 
     this._onStartClick = () => this.startGame();
     this._onInstructionsClick = () => this.openInstructions();
+    this._onLevel2Click = () => this.startLevelTwo();
     this._onCloseInstructionsClick = () => this.closeInstructions();
     this._onBeginLevelClick = () => this.beginLevel();
     this._onRetryLevelClick = () => this.retryLevel();
@@ -196,6 +210,7 @@ class GameEngine {
 
     this._bindMenuControls();
     this._bindTouchControls();
+    this._syncLevelProgressionUI();
     this.setScene('title');
     this.start();
   }
@@ -204,6 +219,7 @@ class GameEngine {
     const clickMap = [
       [this.ui.startBtn, this._onStartClick],
       [this.ui.instructionsBtn, this._onInstructionsClick],
+      [this.ui.level2Btn, this._onLevel2Click],
       [this.ui.closeInstructionsBtn, this._onCloseInstructionsClick],
       [this.ui.beginLevelBtn, this._onBeginLevelClick],
       [this.ui.introTitleBtn, this._onReturnTitleClick],
@@ -288,9 +304,66 @@ class GameEngine {
   }
 
   /**
+   * Read persisted Level 2 unlock flag safely; defaults to false (locked).
+   * @private
+   */
+  _loadLevel2Unlocked() {
+    try {
+      return window.localStorage.getItem('harpoon_clepsydra_l2_unlocked') === 'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _unlockLevelTwo() {
+    this.level2Unlocked = true;
+    try {
+      window.localStorage.setItem('harpoon_clepsydra_l2_unlocked', 'true');
+    } catch (_) {
+      // Ignore storage failures in restricted contexts
+    }
+    this._syncLevelProgressionUI();
+  }
+
+  _syncLevelProgressionUI() {
+    if (this.ui.level2Btn) {
+      this.ui.level2Btn.dataset.unlocked = String(this.level2Unlocked);
+      this.ui.level2Btn.setAttribute('aria-disabled', String(!this.level2Unlocked));
+    }
+    if (this.ui.level2BtnOrnament) {
+      this.ui.level2BtnOrnament.textContent = this.level2Unlocked ? '◆' : '🔒';
+    }
+    if (this.ui.level2BtnLabel) {
+      this.ui.level2BtnLabel.textContent = this.level2Unlocked
+        ? 'LEVEL 2 · THE SNAPPING WINCHES'
+        : 'LEVEL 2 · LOCKED (CLEAR LEVEL 1)';
+    }
+    if (this.level2Unlocked && this.ui.levelLockNotice) {
+      this.ui.levelLockNotice.hidden = true;
+    }
+  }
+
+  _applyLevelMetadata(levelNumber) {
+    this.currentLevel = levelNumber;
+    if (this.ui.stage) {
+      this.ui.stage.dataset.level = String(levelNumber);
+    }
+    const label = levelNumber === 2
+      ? 'LEVEL 2 · THE SNAPPING WINCHES'
+      : 'LEVEL 1 · THE CLOUD DOCK';
+    if (this.ui.hudSectorText) {
+      this.ui.hudSectorText.textContent = label;
+    }
+    if (this.ui.statusBannerLabel) {
+      this.ui.statusBannerLabel.textContent = label;
+    }
+  }
+
+  /**
    * Reset all Level 1 entities, lives, timer, and objective steps.
    */
   resetLevelOne() {
+    this._applyLevelMetadata(1);
     this.lives = this.maxLives;
     this.timeRemaining = this.levelDuration;
     this.completedSteps = [false, false, false, false, false];
@@ -332,7 +405,12 @@ class GameEngine {
    * Trigger interaction with the closest nearby interactive object (Siphon, Gate, or Polarity Block).
    */
   handleInteract() {
-    if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
+    if (
+      this.scene !== 'gameplay' ||
+      this.levelStatus !== 'playing' ||
+      this.isInstructionsOpen ||
+      this.currentLevel !== 1
+    ) {
       return;
     }
     this.sound.unlock();
@@ -372,6 +450,7 @@ class GameEngine {
       this._setModalOpen(this.ui.levelIntroPanel, false);
       this._setModalOpen(this.ui.levelFailedPanel, false);
       this._setModalOpen(this.ui.levelCompletePanel, false);
+      this._syncLevelProgressionUI();
     }
 
     if (!isTitle && this.isInstructionsOpen) {
@@ -628,6 +707,9 @@ class GameEngine {
   startGame() {
     this.sound.unlock();
     this.closeInstructions();
+    if (this.ui.levelLockNotice) {
+      this.ui.levelLockNotice.hidden = true;
+    }
     this.resetLevelOne();
     this.levelStatus = 'intro';
     this.setScene('gameplay');
@@ -712,6 +794,7 @@ class GameEngine {
     this.player.canMove = false;
     this.player.clearInput();
     this._clearTouchPressedStates();
+    this._unlockLevelTwo();
     this.sound.playLevelComplete();
 
     if (this.ui.successLivesStat) {
@@ -728,13 +811,54 @@ class GameEngine {
   }
 
   /**
-   * Handle Continue button for future Level 2 progression without implementing Level 2 yet.
+   * Transition from Level 1 Success screen into Level 2 – The Snapping Winches.
    */
   handleContinueNextLevel() {
     this.sound.playGateOpen();
-    if (this.ui.continueNotice) {
-      this.ui.continueNotice.hidden = false;
+    this._setModalOpen(this.ui.levelCompletePanel, false);
+    this.startLevelTwo();
+  }
+
+  /**
+   * Open Level 2 – The Snapping Winches if Level 1 has been completed; otherwise remain locked.
+   * @returns {boolean} True if Level 2 was entered.
+   */
+  startLevelTwo() {
+    if (!this.level2Unlocked) {
+      this.sound.playError();
+      if (this.ui.levelLockNotice) {
+        this.ui.levelLockNotice.hidden = false;
+      }
+      return false;
     }
+
+    this.sound.unlock();
+    this.closeInstructions();
+    if (this.ui.levelLockNotice) {
+      this.ui.levelLockNotice.hidden = true;
+    }
+    this._setModalOpen(this.ui.levelIntroPanel, false);
+    this._setModalOpen(this.ui.levelFailedPanel, false);
+    this._setModalOpen(this.ui.levelCompletePanel, false);
+
+    this._applyLevelMetadata(2);
+    this.levelStatus = 'playing';
+
+    const startPlat = this.level2Env.getStartPlatform(this.elapsedTime);
+    this.player.clearInput();
+    this.player.invulnerabilityTimer = 0;
+    this.player.isInvulnerable = false;
+    this.player.facing = 1;
+    this.player.respawnOnPlatform(startPlat, -15);
+    this.player.canMove = true;
+
+    this.setScene('gameplay');
+    if (this.ui.gameplayHintText) {
+      const hint = 'Explore the storm-amber dockyard from START across the Upper Winch Gantry or Lower Aqueduct routes to the EXIT arch.';
+      this.ui.gameplayHintText.textContent = hint;
+      this._lastHintText = hint;
+    }
+    return true;
   }
 
   /**
@@ -855,6 +979,7 @@ class GameEngine {
     const clickMap = [
       [this.ui.startBtn, this._onStartClick],
       [this.ui.instructionsBtn, this._onInstructionsClick],
+      [this.ui.level2Btn, this._onLevel2Click],
       [this.ui.closeInstructionsBtn, this._onCloseInstructionsClick],
       [this.ui.beginLevelBtn, this._onBeginLevelClick],
       [this.ui.introTitleBtn, this._onReturnTitleClick],
@@ -952,10 +1077,12 @@ class GameEngine {
     const nx = ((event.clientX - rect.left) / rect.width) * 2 - 1;
     const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
     this.skyEnvironment.setPointerOffset(nx, ny);
+    this.level2Env.setPointerOffset(nx, ny);
   }
 
   _handlePointerLeave() {
     this.skyEnvironment.setPointerOffset(0, 0);
+    this.level2Env.setPointerOffset(0, 0);
   }
 
   /**
@@ -978,11 +1105,21 @@ class GameEngine {
   }
 
   /**
-   * Advance sky environment, Level 1 timer, player physics, siphon, and puzzle objects.
+   * Advance active level environment, timer, player physics, siphon, and puzzle objects.
    * @param {number} dt Delta time in seconds.
    */
   update(dt) {
     this.elapsedTime += dt;
+
+    if (this.scene === 'gameplay' && this.currentLevel === 2) {
+      this.level2Env.update(dt, this.elapsedTime);
+      if (this.levelStatus === 'playing' && !this.isInstructionsOpen) {
+        const l2Platforms = this.level2Env.getPlatforms(this.elapsedTime);
+        this.player.update(dt, l2Platforms, this.virtualWidth, this.virtualHeight);
+      }
+      return;
+    }
+
     this.skyEnvironment.update(dt, this.elapsedTime);
 
     const basePlatforms = this.skyEnvironment.getPlatforms(this.elapsedTime);
@@ -1018,13 +1155,13 @@ class GameEngine {
       this._damageFlashTimer = Math.max(0, this._damageFlashTimer - dt);
     }
 
-    if (this.scene === 'gameplay') {
+    if (this.scene === 'gameplay' && this.currentLevel === 1) {
       this._syncInteractionUI();
     }
   }
 
   /**
-   * Render the sky-whale cloud dock environment and active Level 1 entities.
+   * Render the active sky-whale cloud dock environment and entities.
    * @param {CanvasRenderingContext2D} ctx
    */
   render(ctx) {
@@ -1040,7 +1177,8 @@ class GameEngine {
 
     let offsetX = (width - scaledWidth) * 0.5;
     if (this.scene === 'gameplay' && scaledWidth > width + 1) {
-      const focusX = Math.max(225, this.player.x + 20);
+      const minFocusX = this.currentLevel === 2 ? 195 : 225;
+      const focusX = Math.max(minFocusX, this.player.x + 20);
       offsetX = Math.max(minOffsetX, Math.min(0, width * 0.5 - focusX * scale));
     }
     const offsetY = (height - scaledHeight) * 0.5;
@@ -1049,13 +1187,18 @@ class GameEngine {
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
 
-    this.skyEnvironment.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
-    if (this.scene === 'title') {
-      this._renderTitleBackdropMotif(ctx, virtualWidth, virtualHeight);
-    } else if (this.scene === 'gameplay') {
-      this.waterSiphon.render(ctx);
-      this.level1.render(ctx);
+    if (this.scene === 'gameplay' && this.currentLevel === 2) {
+      this.level2Env.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
       this.player.render(ctx);
+    } else {
+      this.skyEnvironment.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
+      if (this.scene === 'title') {
+        this._renderTitleBackdropMotif(ctx, virtualWidth, virtualHeight);
+      } else if (this.scene === 'gameplay') {
+        this.waterSiphon.render(ctx);
+        this.level1.render(ctx);
+        this.player.render(ctx);
+      }
     }
 
     ctx.restore();
@@ -1109,6 +1252,12 @@ document.addEventListener('DOMContentLoaded', () => {
     levelCompletePanel: document.getElementById('level-complete-panel'),
     startBtn: document.getElementById('start-game-btn'),
     instructionsBtn: document.getElementById('instructions-btn'),
+    level2Btn: document.getElementById('level2-btn'),
+    level2BtnOrnament: document.getElementById('level2-btn-ornament'),
+    level2BtnLabel: document.getElementById('level2-btn-label'),
+    levelLockNotice: document.getElementById('level-lock-notice'),
+    hudSectorText: document.getElementById('hud-sector-text'),
+    statusBannerLabel: document.getElementById('status-banner-label'),
     closeInstructionsBtn: document.getElementById('close-instructions-btn'),
     beginLevelBtn: document.getElementById('begin-level-btn'),
     introTitleBtn: document.getElementById('intro-title-btn'),
@@ -1158,6 +1307,7 @@ document.addEventListener('DOMContentLoaded', () => {
     player: engine.player,
     waterSiphon: engine.waterSiphon,
     level1: engine.level1,
+    level2Env: engine.level2Env,
     sound: engine.sound,
   };
 });

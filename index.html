@@ -9,12 +9,13 @@
   <script defer src="js/soundEffects.js"></script>
   <script defer src="js/waterSiphon.js"></script>
   <script defer src="js/level1.js"></script>
+  <script defer src="js/level2Environment.js"></script>
   <script defer src="js/player.js"></script>
   <script defer src="js/game.js"></script>
 </head>
 <body>
   <main id="game-shell" aria-label="Game viewport">
-    <div id="game-stage" data-scene="title">
+    <div id="game-stage" data-scene="title" data-level="1">
       <canvas id="game-canvas" aria-label="Harpoon Clepsydra canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>
@@ -51,6 +52,22 @@
               <span class="btn-label">INSTRUCTIONS</span>
             </button>
           </nav>
+
+          <div class="level-progression-bar" aria-label="Level progression">
+            <button
+              id="level2-btn"
+              class="menu-btn menu-btn--secondary menu-btn--level-lock"
+              type="button"
+              data-unlocked="false"
+              aria-disabled="true"
+            >
+              <span id="level2-btn-ornament" class="btn-ornament" aria-hidden="true">&#128274;</span>
+              <span id="level2-btn-label" class="btn-label">LEVEL 2 &middot; LOCKED (CLEAR LEVEL 1)</span>
+            </button>
+            <p id="level-lock-notice" class="level-lock-notice" role="status" aria-live="polite" hidden>
+              Complete Level 1 to unlock Level 2 &ndash; The Snapping Winches.
+            </p>
+          </div>
         </section>
 
         <!-- How To Play Modal Section -->
@@ -325,7 +342,7 @@
               <span class="hud-dot" aria-hidden="true"></span>
               <span class="hud-title">HARPOON CLEPSYDRA</span>
               <span class="hud-divider" aria-hidden="true">|</span>
-              <span class="hud-sector">LEVEL 1 &middot; THE CLOUD DOCK</span>
+              <span id="hud-sector-text" class="hud-sector">LEVEL 1 &middot; THE CLOUD DOCK</span>
             </div>
             <div class="hud-right-controls">
               <div id="lives-indicator" class="hud-stat-pill hud-stat-pill--lives" aria-label="Lives remaining">
@@ -399,7 +416,7 @@
           </aside>
 
           <div class="gameplay-status-banner">
-            <span class="status-label">LEVEL 1 &middot; THE CLOUD DOCK</span>
+            <span id="status-banner-label" class="status-label">LEVEL 1 &middot; THE CLOUD DOCK</span>
             <p id="gameplay-hint-text" class="status-note">
               Step 1: Walk left to the Water Siphon and press <strong>E</strong> (or <strong>INTERACT</strong>) to start flow.
             </p>

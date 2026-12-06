@@ -156,6 +156,29 @@ class Player {
   }
 
   /**
+   * Place the player safely on a specific platform descriptor.
+   * @param {Object} platform
+   * @param {number} [offsetX=0]
+   */
+  respawnOnPlatform(platform, offsetX = 0) {
+    if (!platform) {
+      return;
+    }
+    const clampedX = Math.max(platform.left + 20, Math.min(platform.right - 20, platform.anchorX + offsetX));
+    this.x = clampedX;
+    this.y = platform.getSurfaceY(clampedX);
+    this.vx = 0;
+    this.vy = 0;
+    this.isGrounded = true;
+    this.groundedPlatformId = platform.id;
+    this.lastSafePlatformId = platform.id;
+    this.lastPlatformAnchorX = platform.anchorX;
+    this.state = 'idle';
+    this.landSquashTimer = 0.14;
+    this._spawnLandingDust(this.x, this.y);
+  }
+
+  /**
    * Respawn safely on the last safe platform visited (or hero dock).
    * @param {Array} platforms
    */
@@ -163,7 +186,12 @@ class Player {
     const safeId = this.lastSafePlatformId || 'hero-dock';
     const target = platforms && platforms.find((p) => p.id === safeId);
     if (!target || target.id === 'hero-dock') {
-      this.respawnOnDock(platforms);
+      const dock = platforms && platforms.find((p) => p.id === 'hero-dock');
+      if (dock) {
+        this.respawnOnDock(platforms);
+      } else if (platforms && platforms.length > 0) {
+        this.respawnOnPlatform(platforms[0], 0);
+      }
       return;
     }
     this.x = target.id === 'step-1' ? target.anchorX - 36 : target.anchorX;

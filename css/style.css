@@ -232,6 +232,62 @@ body {
   font-size: clamp(0.64rem, 0.9vw, 0.76rem);
 }
 
+.level-progression-bar {
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.menu-btn--level-lock {
+  min-width: clamp(220px, 28vw, 340px);
+  padding: clamp(8px, 1.1vw, 11px) clamp(16px, 2.2vw, 24px);
+  font-size: clamp(0.68rem, 0.96vw, 0.82rem);
+}
+
+.menu-btn--level-lock[data-unlocked="false"] {
+  opacity: 0.72;
+  border-color: rgba(146, 178, 202, 0.32);
+  background: rgba(9, 19, 34, 0.68);
+  color: rgba(202, 222, 236, 0.78);
+  cursor: not-allowed;
+}
+
+.menu-btn--level-lock[data-unlocked="false"]:hover {
+  transform: none;
+  border-color: rgba(230, 195, 135, 0.48);
+  box-shadow: 0 8px 24px rgba(3, 9, 18, 0.55);
+}
+
+.menu-btn--level-lock[data-unlocked="false"]:hover::before {
+  transform: translateX(-125%);
+}
+
+.menu-btn--level-lock[data-unlocked="false"]:hover .btn-ornament {
+  transform: none;
+}
+
+.menu-btn--level-lock[data-unlocked="true"] {
+  border-color: rgba(230, 195, 135, 0.72);
+  background: linear-gradient(135deg, rgba(44, 58, 92, 0.9), rgba(22, 34, 58, 0.92));
+  color: #fff3da;
+}
+
+.level-lock-notice {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 195, 135, 0.45);
+  background: rgba(12, 24, 42, 0.86);
+  color: #f6dcb0;
+  font-size: clamp(0.68rem, 0.95vw, 0.78rem);
+  letter-spacing: 0.04em;
+}
+
+.level-lock-notice[hidden] {
+  display: none;
+}
+
 .btn-ornament {
   font-size: 0.75em;
   color: var(--accent-gold);
@@ -570,6 +626,18 @@ body {
   justify-content: space-between;
   align-items: stretch;
   padding: clamp(10px, 2vw, 20px);
+}
+
+#game-stage[data-level="2"] #lives-indicator,
+#game-stage[data-level="2"] #timer-indicator,
+#game-stage[data-level="2"] #water-level-indicator,
+#game-stage[data-level="2"] #siphon-status-pill,
+#game-stage[data-level="2"] #mission-checklist {
+  display: none;
+}
+
+#game-stage[data-level="2"] ~ #mobile-controls #touch-interact-btn {
+  display: none;
 }
 
 .gameplay-hud {
