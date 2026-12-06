@@ -324,8 +324,8 @@ class GameEngine {
   init() {
     this.resize();
     window.addEventListener('resize', this._onResize);
-    window.addEventListener('keydown', this._onKeyDown);
-    window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('keydown', this._onKeyDown, { capture: true });
+    window.addEventListener('keyup', this._onKeyUp, { capture: true });
     window.addEventListener('blur', this._onWindowBlur);
     document.addEventListener('visibilitychange', this._onVisibilityChange);
 
@@ -871,6 +871,9 @@ class GameEngine {
       if (outcome.handled && outcome.kind === 'siphon' && outcome.toggled) {
         this.sound.playSiphonToggle(Boolean(outcome.active));
       }
+      if (document.activeElement instanceof HTMLElement && document.activeElement !== this.canvas) {
+        document.activeElement.blur();
+      }
       this._syncLevelThreeUI();
       return;
     }
@@ -914,6 +917,9 @@ class GameEngine {
 
     if (!isTitle && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
+      if (this.canvas && typeof this.canvas.focus === 'function') {
+        this.canvas.focus({ preventScroll: true });
+      }
     }
 
     this._toggleOverlay(this.ui.titleScreen, isTitle);
@@ -1429,6 +1435,9 @@ class GameEngine {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
+    if (this.canvas && typeof this.canvas.focus === 'function') {
+      this.canvas.focus({ preventScroll: true });
+    }
   }
 
   /**
@@ -1449,6 +1458,9 @@ class GameEngine {
     this.player.canMove = true;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
+    }
+    if (this.canvas && typeof this.canvas.focus === 'function') {
+      this.canvas.focus({ preventScroll: true });
     }
   }
 
@@ -1781,8 +1793,8 @@ class GameEngine {
   destroy() {
     this.stop();
     window.removeEventListener('resize', this._onResize);
-    window.removeEventListener('keydown', this._onKeyDown);
-    window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('keydown', this._onKeyDown, { capture: true });
+    window.removeEventListener('keyup', this._onKeyUp, { capture: true });
     window.removeEventListener('blur', this._onWindowBlur);
     document.removeEventListener('visibilitychange', this._onVisibilityChange);
 
@@ -1848,6 +1860,7 @@ class GameEngine {
       event.preventDefault();
       this.player.setJumpInput(true);
     } else if ((event.code === 'KeyE' || key === 'e') && !event.repeat) {
+      event.preventDefault();
       this.handleInteract();
     }
   }

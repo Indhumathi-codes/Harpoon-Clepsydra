@@ -292,12 +292,12 @@ class LevelThree {
       for (const key of ['s1', 's2', 's3', 's4']) {
         const p = this.pos[key];
         this.siphons[key].isPlayerNear =
-          Math.abs(player.x - p.x) <= 46 && Math.abs(player.y - p.y) <= 72;
+          Math.abs(player.x - p.x) <= 38 && Math.abs(player.y - p.y) <= 72;
       }
       this.isNearGate1 =
-        Math.abs(player.x - this.pos.gate1.x) <= 60 && Math.abs(player.y - this.pos.gate1.y) <= 74;
+        Math.abs(player.x - this.pos.gate1.x) <= 64 && Math.abs(player.y - this.pos.gate1.y) <= 74;
       this.isNearGate2 =
-        Math.abs(player.x - this.pos.gate2.x) <= 60 && Math.abs(player.y - this.pos.gate2.y) <= 74;
+        Math.abs(player.x - this.pos.gate2.x) <= 64 && Math.abs(player.y - this.pos.gate2.y) <= 74;
       this.nearPolarityTarget = this._findNearestPolarityTarget(player);
       this.isNearHeart =
         !this.heartActivated &&
@@ -329,16 +329,16 @@ class LevelThree {
     this.pos.omega = { x: p1.anchorX - 30, y: p1.anchorY };
     this.pos.s1 = { x: p1.anchorX + 34, y: p1.anchorY };
 
-    this.pos.s2 = { x: p2.left + 38, y: p2.anchorY };
-    this.pos.gate1 = { x: p2.left + 106, y: p2.anchorY };
+    this.pos.s2 = { x: p2.left + 32, y: p2.anchorY };
+    this.pos.gate1 = { x: p2.left + 114, y: p2.anchorY };
 
     this.pos.alpha = { x: p3.left + 58, y: p3.anchorY - 12 };
     this.pos.s3 = { x: p3.anchorX, y: p3.anchorY };
     this.pos.beta = { x: p3.right - 52, y: p3.anchorY - 12 };
 
-    this.pos.gamma = { x: p4.left + 40, y: p4.anchorY };
-    this.pos.s4 = { x: p4.left + 94, y: p4.anchorY };
-    this.pos.gate2 = { x: p4.left + 154, y: p4.anchorY };
+    this.pos.gamma = { x: p4.left + 36, y: p4.anchorY };
+    this.pos.s4 = { x: p4.left + 80, y: p4.anchorY };
+    this.pos.gate2 = { x: p4.left + 158, y: p4.anchorY };
 
     this.pos.b2Pos = { x: p5.left + 22, y: p5.anchorY };
     this.pos.b2Neg = { x: p5.left + 62, y: p5.anchorY };
@@ -429,7 +429,9 @@ class LevelThree {
         if (player.vx > 0) player.vx = 0;
         if (this.gate1FeedbackTimer <= 0 && !this.gate1Unlocked) {
           this.gate1FeedbackTimer = 1.6;
-          this._emitError('GATE I locked! Match suspended VESSEL α to 70% first.');
+          this._emitError(
+            `GATE I locked! Match VESSEL α to 70% first (currently ${this.getVesselPercent('alpha')}%).`
+          );
         }
       }
     }
@@ -443,7 +445,11 @@ class LevelThree {
         if (player.vx > 0) player.vx = 0;
         if (this.gate2FeedbackTimer <= 0 && !this.gate2Unlocked) {
           this.gate2FeedbackTimer = 1.6;
-          this._emitError('GATE II locked! Match VESSEL β (50%) and VESSEL γ (60%) first.');
+          const bPct = this.getVesselPercent('beta');
+          const gPct = this.getVesselPercent('gamma');
+          this._emitError(
+            `GATE II locked! Match VESSEL β (${bPct}% / 50%) & VESSEL γ (${gPct}% / 60%) first.`
+          );
         }
       }
     }
@@ -524,14 +530,23 @@ class LevelThree {
     const candidates = [];
     for (const key of ['s1', 's2', 's3', 's4']) {
       if (this.siphons[key].isPlayerNear) {
-        candidates.push({ kind: 'siphon', key, dist: Math.abs(player.x - this.pos[key].x) });
+        const s = this.siphons[key];
+        const dest = this.vessels[s.toKey];
+        const donePenalty = dest && dest.matched && !dest.overshot ? 60 : 0;
+        candidates.push({
+          kind: 'siphon',
+          key,
+          dist: Math.abs(player.x - this.pos[key].x) + donePenalty,
+        });
       }
     }
     if (this.isNearGate1 && !this.gate1Open) {
-      candidates.push({ kind: 'gate1', dist: Math.abs(player.x - this.pos.gate1.x) });
+      const bonus = this.gate1Unlocked || player.x >= this.pos.gate1.x - 48 ? 28 : 0;
+      candidates.push({ kind: 'gate1', dist: Math.abs(player.x - this.pos.gate1.x) - bonus });
     }
     if (this.isNearGate2 && !this.gate2Open) {
-      candidates.push({ kind: 'gate2', dist: Math.abs(player.x - this.pos.gate2.x) });
+      const bonus = this.gate2Unlocked || player.x >= this.pos.gate2.x - 48 ? 28 : 0;
+      candidates.push({ kind: 'gate2', dist: Math.abs(player.x - this.pos.gate2.x) - bonus });
     }
     if (this.nearPolarityTarget) {
       const targetPos = this._getPolarityWorldPos(this.nearPolarityTarget);
@@ -558,11 +573,15 @@ class LevelThree {
     if (chosen.kind === 'gate1') {
       if (!this.gate1Unlocked) {
         this.gate1FeedbackTimer = 1.8;
-        this._emitError('GATE I locked! Match VESSEL α to 70% first.');
+        const aPct = this.getVesselPercent('alpha');
+        this._emitError(
+          `GATE I locked! VESSEL α is at ${aPct}% — match it to 70% at SIPHON 2 first.`
+        );
         return { handled: true, kind: 'gate1', opened: false };
       }
       this.gate1Open = true;
       this.gate1Burst = 1;
+      this._spawnMagicBurst(this.pos.gate1.x, this.pos.gate1.y - 42, '#7df8be', 18);
       if (typeof this.callbacks.onGateOpened === 'function') {
         this.callbacks.onGateOpened(1);
       }
@@ -571,11 +590,17 @@ class LevelThree {
     if (chosen.kind === 'gate2') {
       if (!this.gate2Unlocked) {
         this.gate2FeedbackTimer = 1.8;
-        this._emitError('GATE II locked! Match VESSEL β (50%) & VESSEL γ (60%) first.');
+        const bPct = this.getVesselPercent('beta');
+        const gPct = this.getVesselPercent('gamma');
+        const missingParts = [];
+        if (!this.vessels.beta.matched) missingParts.push(`VESSEL β: ${bPct}% / 50%`);
+        if (!this.vessels.gamma.matched) missingParts.push(`VESSEL γ: ${gPct}% / 60%`);
+        this._emitError(`GATE II locked! Still needed: ${missingParts.join(' & ')}.`);
         return { handled: true, kind: 'gate2', opened: false };
       }
       this.gate2Open = true;
       this.gate2Burst = 1;
+      this._spawnMagicBurst(this.pos.gate2.x, this.pos.gate2.y - 42, '#7df8be', 18);
       if (typeof this.callbacks.onGateOpened === 'function') {
         this.callbacks.onGateOpened(2);
       }
@@ -1075,6 +1100,25 @@ class LevelThree {
       ctx.strokeRect(x - 16, y - 74 - rise, 32, Math.max(0, 74 - rise));
     }
 
+    // Mounted brass gate valve wheel (spins open when gate activates)
+    ctx.save();
+    ctx.translate(x - 24, y - 36);
+    ctx.rotate(anim * Math.PI * 1.5);
+    ctx.fillStyle = '#28334e';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = open ? '#7df8be' : (near ? '#ffe28e' : '#e4b36a');
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-9, 0);
+    ctx.lineTo(9, 0);
+    ctx.moveTo(0, -9);
+    ctx.lineTo(0, 9);
+    ctx.stroke();
+    ctx.restore();
+
     if (burst > 0) {
       ctx.strokeStyle = `rgba(125, 248, 190, ${burst.toFixed(2)})`;
       ctx.lineWidth = 3;
@@ -1083,8 +1127,12 @@ class LevelThree {
       ctx.stroke();
     }
 
-    const badge = open ? `${label} · OPEN` : (unlocked ? `${label} · ${this.actionHint}` : `${label} (${reqText})`);
-    this._renderBadge(ctx, x, y - 110, badge, open ? '#7df8be' : (unlocked ? '#ffe28e' : '#ff987c'));
+    const badge = open
+      ? `${label} · OPEN`
+      : (unlocked
+        ? `${label} · ${this.actionHint}`
+        : (near ? `${label} (${reqText}) · ${this.actionHint}` : `${label} (${reqText})`));
+    this._renderBadge(ctx, x, y - 110, badge, open ? '#7df8be' : (unlocked || near ? '#ffe28e' : '#ff987c'));
     ctx.restore();
   }
 
