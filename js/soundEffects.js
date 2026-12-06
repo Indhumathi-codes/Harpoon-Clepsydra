@@ -201,6 +201,42 @@ class SoundManager {
   }
 
   /**
+   * Play metallic tension warning chime before a winch cable snaps.
+   */
+  playWinchWarning() {
+    const ctx = this.unlock();
+    if (!ctx || ctx.state !== 'running') {
+      return;
+    }
+    this._playArpeggio([440.0, 587.33], 0.08, 0.04, 'triangle');
+  }
+
+  /**
+   * Play crisp percussive snap when a taut winch cable releases.
+   */
+  playWinchSnap() {
+    const ctx = this.unlock();
+    if (!ctx || ctx.state !== 'running') {
+      return;
+    }
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(88, now + 0.14);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.055, now + 0.008);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.17);
+  }
+
+  /**
    * Helper for clean multi-note fantasy arpeggios.
    * @private
    */

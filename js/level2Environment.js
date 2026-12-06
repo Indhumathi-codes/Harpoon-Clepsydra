@@ -761,40 +761,9 @@ class LevelTwoEnvironment {
     }
     ctx.stroke();
 
-    // Three heavy brass winch drums suspended along the gantry (visual rigging only)
-    const winchSpecs = [
-      { x: upperWest.anchorX - 38, targetY: upperWest.anchorY, label: false },
-      { x: upperEast.anchorX - 42, targetY: upperEast.anchorY, label: true },
-      { x: upperEast.anchorX + 54, targetY: upperEast.anchorY, label: false },
-    ];
-
-    for (let i = 0; i < winchSpecs.length; i++) {
-      const w = winchSpecs[i];
-      const sway = Math.sin(elapsedTime * 1.6 + i * 1.4) * 3;
-
-      // Brass winch drum housing
-      ctx.fillStyle = '#6f4e2f';
-      ctx.beginPath();
-      ctx.roundRect(w.x - 14, beamY + 14, 28, 16, 4);
-      ctx.fill();
-      ctx.fillStyle = '#dfB46e';
-      ctx.beginPath();
-      ctx.arc(w.x, beamY + 22, 6, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Calm idle winch cable & counter-weight bob (NOT an active hazard in this task)
-      ctx.strokeStyle = 'rgba(156, 208, 228, 0.45)';
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(w.x, beamY + 30);
-      ctx.quadraticCurveTo(w.x + sway, (beamY + 30 + w.targetY - 76) * 0.5, w.x + sway * 0.5, w.targetY - 78);
-      ctx.stroke();
-
-      ctx.fillStyle = '#9bb8cc';
-      ctx.beginPath();
-      ctx.arc(w.x + sway * 0.5, w.targetY - 78, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    // Lower rail track flange where the live moving winches ride
+    ctx.fillStyle = '#c89b58';
+    ctx.fillRect(leftX - 14, beamY + 14, rightX - leftX + 28, 3);
 
     this._renderBadge(
       ctx,
@@ -1006,7 +975,7 @@ class LevelTwoEnvironment {
     ctx.roundRect(pumpX - 48, y - 5, 96, 5, 2);
     ctx.fill();
 
-    this._renderBadge(ctx, Math.max(plat.left + 84, postX + 44), y - 88, 'START · MOORING DECK', '#b4fbff', 'rgba(128, 244, 250, 0.85)');
+    this._renderBadge(ctx, Math.max(plat.left + 58, postX + 22), y - 88, 'START · DOCK', '#b4fbff', 'rgba(128, 244, 250, 0.85)');
     ctx.restore();
   }
 

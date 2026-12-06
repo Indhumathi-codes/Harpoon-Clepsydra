@@ -68,6 +68,19 @@ class GameEngine {
         this.sound.playBridgeLock();
         this._showActionFeedback('Opposite polarities paired (− ↔ +)! Sky bridge stabilized.');
       },
+      onWinchWarning: () => {
+        if (typeof this.sound.playWinchWarning === 'function') {
+          this.sound.playWinchWarning();
+        }
+      },
+      onWinchSnap: () => {
+        if (typeof this.sound.playWinchSnap === 'function') {
+          this.sound.playWinchSnap();
+        }
+      },
+      onHazardHit: (msg) => {
+        this._handlePlayerDamage(msg, false);
+      },
       onExitReached: () => {
         this.completeLevel();
       },
@@ -415,17 +428,17 @@ class GameEngine {
 
     if (isL2) {
       setText(this.ui.levelIntroKicker, 'LEVEL 2 · THE SNAPPING WINCHES');
-      setText(this.ui.levelIntroHeading, 'SIPHONS & POLARITY BRIDGE');
+      setText(this.ui.levelIntroHeading, 'THE SNAPPING WINCHES');
       setHtml(
         this.ui.levelIntroMission,
         'Fill <strong>VESSEL A</strong> via <strong>SIPHON 1</strong>, transfer water across ' +
         '<strong>A → B (70%)</strong>, <strong>B → C (50%)</strong>, and <strong>B → D (40%)</strong> to unlock both gates, ' +
-        'then pick up <strong>NEG (−)</strong> and slot it opposite <strong>POS (+)</strong> to build the exit bridge.'
+        'pair <strong>NEG (−)</strong> with <strong>POS (+)</strong> to build the exit bridge, and dodge snapping winch cables!'
       );
       setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
       setText(this.ui.levelIntroTip1, 'Press E / INTERACT to operate siphons, open gates, and pick up or place + / − polarity blocks.');
       setText(this.ui.levelIntroBadge2, '3 LIVES · 03:00');
-      setText(this.ui.levelIntroTip2, 'Opposite polarities (− ↔ +) lock the sky bridge; matching polarities (+ / +) repel!');
+      setText(this.ui.levelIntroTip2, 'Step clear when overhead moving winch cables glow amber & chime before snapping!');
       if (this.ui.beginLevelBtn) {
         const lbl = this.ui.beginLevelBtn.querySelector('.btn-label');
         if (lbl) lbl.textContent = 'BEGIN LEVEL 2';
@@ -447,7 +460,7 @@ class GameEngine {
         this.ui.continueNextLevelBtn.style.display = 'none';
       }
       if (this.ui.continueNotice) {
-        this.ui.continueNotice.textContent = 'Snapping winch hazards and Level 3 are coming in the next phase!';
+        this.ui.continueNotice.textContent = 'Level 3 is coming in the next phase — replay Level 2 or return to the Title Menu.';
         this.ui.continueNotice.hidden = false;
       }
     } else {
@@ -718,6 +731,11 @@ class GameEngine {
     this.player.triggerInvulnerability(1.6);
     if (fellIntoAbyss) {
       this.player.respawnAtLastSafe(platforms);
+    } else if (this.currentLevel === 2) {
+      this.player.vx = 0;
+      this.player.vy = -130;
+      this.player.isGrounded = false;
+      this.player.groundedPlatformId = null;
     } else {
       this.player.vy = -240;
       this.player.isGrounded = false;

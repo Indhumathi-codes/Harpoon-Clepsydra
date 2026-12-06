@@ -5,7 +5,7 @@
  * Level 2 – The Snapping Winches interactive multi-vessel water puzzle system:
  * 4 labelled Vessels (A, B, C, D), 4 connected Siphons (Intake + Transfer valves),
  * 2 puzzle-locked Gates (Upper Gate & Lower Gate), interactive Opposite-Polarity Bridge (+ / −),
- * Exit Harpoon Arch, and next-object highlighting.
+ * 3 moving & snapping Winch Cable hazards, Exit Harpoon Arch, and next-object highlighting.
  */
 class LevelTwo {
   /**
@@ -14,6 +14,9 @@ class LevelTwo {
    * @param {function(string, number): void} [callbacks.onVesselMatched]
    * @param {function(string): void} [callbacks.onGateOpened]
    * @param {function(): void} [callbacks.onBridgeBuilt]
+   * @param {function(): void} [callbacks.onWinchWarning]
+   * @param {function(): void} [callbacks.onWinchSnap]
+   * @param {function(string): void} [callbacks.onHazardHit]
    * @param {function(): void} [callbacks.onExitReached]
    * @param {function(string): void} [callbacks.onErrorFeedback]
    * @param {function(string): void} [callbacks.onActionFeedback]
@@ -76,10 +79,19 @@ class LevelTwo {
     this.nearPolarityTarget = null; // 'posBlock' | 'negBlock' | 'bridgeSocket' | null
 
     this.exitTriggered = false;
+    this.winchIntroShown = false;
+    this.winchHitCooldown = 0;
     this.dripTimer = 0;
     this.transferAudioTimer = 0;
     this.fallingDrops = [];
     this.magicParticles = [];
+
+    // 3 Moving & Snapping Winch Cable Hazards across Upper Water Route, Lower Aqueduct, and Polarity Zone
+    this.winches = [
+      this._makeWinch('w1', 792, 54, 252, 395, 5.4, 3.3, 4.85, 0.4, 1.35, false),
+      this._makeWinch('w2', 662, 50, 390, 545, 5.6, 3.45, 5.0, 2.0, 1.25, true),
+      this._makeWinch('w3', 946, 36, 310, 515, 5.8, 3.6, 5.2, 3.5, 1.45, true),
+    ];
 
     // World positions synced every frame from LevelTwoEnvironment platforms
     this.pos = {
@@ -131,6 +143,27 @@ class LevelTwo {
       gearAngle: 0,
       isPlayerNear: false,
       pulseTimer: 0,
+    };
+  }
+
+  _makeWinch(id, centerX, range, railY, groundY, cycle, calmEnd, warnEnd, initialTimer, sweepSpeed, drawOwnRail) {
+    return {
+      id,
+      centerX,
+      range,
+      railY,
+      groundY,
+      cycle,
+      calmEnd,
+      warnEnd,
+      timer: initialTimer,
+      sweepSpeed,
+      sweepPhase: initialTimer * sweepSpeed,
+      x: centerX + Math.sin(initialTimer * sweepSpeed) * range,
+      phase: 'calm',
+      gearAngle: 0,
+      snapBurst: 0,
+      drawOwnRail,
     };
   }
 
@@ -292,6 +325,15 @@ class LevelTwo {
     // Advance siphons & active transfers
     this._updateSiphonFlows(dt);
 
+    // Explain winch hazard cleanly right before the player's first encounter
+    if (dt > 0 && player && !this.winchIntroShown && player.x >= 490) {
+      this.winchIntroShown = true;
+      this._emitAction('Caution: Moving winch cables ahead glow amber & chime before snapping — step clear!');
+    }
+
+    // Advance moving & snapping winch cables + player collision
+    this._updateWinches(dt, player);
+
     // Smooth visual vessel levels, bubbles, and status timers
     const fillEase = 1 - Math.exp(-dt * 11);
     for (const key of ['A', 'B', 'C', 'D']) {
@@ -393,12 +435,27 @@ class LevelTwo {
     if (ue) {
       this.pos.s4 = { x: ue.left + 48, y: ue.anchorY };
       this.pos.D = { x: ue.right - 48, y: ue.anchorY };
+      const w1 = this.winches[0];
+      w1.centerX = ue.anchorX;
+      w1.railY = 252 + Math.sin(this.elapsedTime * 0.7) * 1.5;
+      w1.groundY = ue.anchorY;
+    }
+    const lw = byId['l2-lower-west'];
+    if (lw) {
+      const w2 = this.winches[1];
+      w2.centerX = lw.anchorX;
+      w2.railY = lw.anchorY - 155;
+      w2.groundY = lw.anchorY;
     }
     if (le) {
       this.pos.lowerGate = { x: le.left + 100, y: le.anchorY };
       this.pos.posBlock = { x: le.left + 134, y: le.anchorY };
       this.pos.negBlock = { x: le.left + 166, y: le.anchorY };
       this.pos.bridgeSocket = { x: le.right - 16, y: le.anchorY };
+      const w3 = this.winches[2];
+      w3.centerX = le.left + 150;
+      w3.railY = le.anchorY - 195;
+      w3.groundY = le.anchorY;
     }
     if (exit) {
       this.pos.anchorBlock = { x: exit.left + 18, y: exit.anchorY };
@@ -956,8 +1013,173 @@ class LevelTwo {
     );
 
     this._renderPolarityPuzzle(ctx, player);
+    this._renderWinchHazards(ctx);
     this._renderExitPortal(ctx);
     this._renderNextObjectiveHighlight(ctx);
+  }
+
+  _updateWinches(dt, player) {
+    if (this.winchHitCooldown > 0) {
+      this.winchHitCooldown = Math.max(0, this.winchHitCooldown - dt);
+    }
+
+    for (const w of this.winches) {
+      const prevPhase = w.phase;
+
+      if (dt > 0) {
+        w.timer = (w.timer + dt) % w.cycle;
+        if (w.timer < w.calmEnd) {
+          w.phase = 'calm';
+          w.sweepPhase += dt * w.sweepSpeed;
+        } else if (w.timer < w.warnEnd) {
+          w.phase = 'warning';
+        } else {
+          w.phase = 'snap';
+        }
+      }
+
+      w.x = w.centerX + Math.sin(w.sweepPhase) * w.range;
+      w.gearAngle += dt * (w.phase === 'warning' ? 5.5 : (w.phase === 'snap' ? 8.5 : 1.4));
+      if (w.snapBurst > 0) {
+        w.snapBurst = Math.max(0, w.snapBurst - dt * 2.2);
+      }
+
+      if (dt > 0 && prevPhase !== w.phase) {
+        const nearbyForAudio = !player || Math.abs(player.x - w.x) <= 460;
+        if (w.phase === 'warning' && nearbyForAudio && typeof this.callbacks.onWinchWarning === 'function') {
+          this.callbacks.onWinchWarning();
+        } else if (w.phase === 'snap') {
+          w.snapBurst = 1;
+          if (nearbyForAudio && typeof this.callbacks.onWinchSnap === 'function') {
+            this.callbacks.onWinchSnap();
+          }
+        }
+      }
+
+      // Accurate player AABB collision against active snapping cable
+      if (
+        dt > 0 &&
+        player &&
+        w.phase === 'snap' &&
+        this.winchHitCooldown <= 0 &&
+        !player.isInvulnerable
+      ) {
+        const pb = player.getBounds();
+        const hitX = pb.right > w.x - 15 && pb.left < w.x + 15;
+        const hitY = pb.bottom > w.railY + 24 && pb.top < w.groundY - 2;
+        if (hitX && hitY) {
+          this.winchHitCooldown = 1.8;
+          if (typeof this.callbacks.onHazardHit === 'function') {
+            this.callbacks.onHazardHit('Snapping winch cable! Step clear when glowing amber.');
+          }
+        }
+      }
+    }
+  }
+
+  _renderWinchHazards(ctx) {
+    for (const w of this.winches) {
+      const isWarn = w.phase === 'warning';
+      const isSnap = w.phase === 'snap';
+      const jitter = isWarn ? Math.sin(this.elapsedTime * 44) * 2.3 : 0;
+
+      ctx.save();
+
+      // Overhead steel rail for lower/east winches (w1 rides on WINCH GANTRY)
+      if (w.drawOwnRail) {
+        const railL = w.centerX - w.range - 22;
+        const railR = w.centerX + w.range + 22;
+        ctx.fillStyle = '#253548';
+        ctx.strokeStyle = '#8b6a46';
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        ctx.roundRect(railL, w.railY - 10, railR - railL, 10, 3);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#c89b58';
+        ctx.fillRect(railL + 4, w.railY - 2, railR - railL - 8, 2);
+      }
+
+      // Active vertical danger column during warning & snap
+      if (isWarn || isSnap) {
+        const colGrad = ctx.createLinearGradient(w.x, w.railY + 14, w.x, w.groundY);
+        colGrad.addColorStop(0, isSnap ? 'rgba(255, 104, 82, 0.24)' : 'rgba(255, 198, 96, 0.14)');
+        colGrad.addColorStop(1, isSnap ? 'rgba(255, 104, 82, 0.36)' : 'rgba(255, 198, 96, 0.2)');
+        ctx.fillStyle = colGrad;
+        ctx.fillRect(w.x - 15, w.railY + 14, 30, w.groundY - (w.railY + 14));
+
+        ctx.strokeStyle = isSnap ? 'rgba(255, 126, 98, 0.72)' : 'rgba(255, 204, 112, 0.56)';
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(w.x - 15, w.railY + 16);
+        ctx.lineTo(w.x - 15, w.groundY);
+        ctx.moveTo(w.x + 15, w.railY + 16);
+        ctx.lineTo(w.x + 15, w.groundY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Rolling brass winch trolley carriage
+      ctx.fillStyle = '#6f4e2f';
+      ctx.beginPath();
+      ctx.roundRect(w.x - 13, w.railY - 2, 26, 16, 4);
+      ctx.fill();
+      ctx.save();
+      ctx.translate(w.x, w.railY + 6);
+      ctx.rotate(w.gearAngle);
+      ctx.fillStyle = isSnap ? '#ff9c82' : (isWarn ? '#ffd480' : '#dfb46e');
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.fillRect(-1.4, -6, 2.8, 12);
+      }
+      ctx.restore();
+
+      // Winch cable from trolley down toward platform
+      const bobY = w.groundY - 46;
+      ctx.strokeStyle = isSnap
+        ? 'rgba(255, 118, 92, 0.96)'
+        : (isWarn ? 'rgba(255, 198, 96, 0.92)' : 'rgba(156, 208, 228, 0.56)');
+      ctx.lineWidth = isSnap ? 3.2 : (isWarn ? 2.4 : 1.7);
+      ctx.beginPath();
+      ctx.moveTo(w.x, w.railY + 14);
+      ctx.lineTo(w.x + jitter, bobY);
+      if (isSnap) {
+        ctx.lineTo(w.x - 9, w.groundY - 22);
+        ctx.lineTo(w.x + 7, w.groundY - 3);
+      }
+      ctx.stroke();
+
+      // Cable counterweight bob
+      ctx.fillStyle = isSnap ? '#ff8b70' : (isWarn ? '#ffcf7a' : '#9bb8cc');
+      ctx.beginPath();
+      ctx.arc(w.x + jitter, bobY, 4.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ground impact burst during snap
+      if (w.snapBurst > 0) {
+        const p = 1 - w.snapBurst;
+        ctx.strokeStyle = `rgba(255, 128, 102, ${(w.snapBurst * 0.85).toFixed(2)})`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.ellipse(w.x, w.groundY - 2, 14 + p * 28, 4 + p * 6, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      if (isWarn || isSnap) {
+        this._renderBadge(
+          ctx,
+          w.x,
+          w.railY + 38,
+          isSnap ? 'WINCH SNAP!' : 'CABLE TAUT!',
+          isSnap ? '#ffb09e' : '#ffe2a6',
+          isSnap ? 'rgba(255, 116, 92, 0.9)' : 'rgba(255, 198, 96, 0.85)'
+        );
+      }
+
+      ctx.restore();
+    }
   }
 
   _renderTransferConduits(ctx) {
