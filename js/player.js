@@ -25,9 +25,9 @@ class Player {
     this.ax = 0;
     this.ay = 0;
     this.speed = 240;
-    this.acceleration = 1850;
-    this.deceleration = 1550;
-    this.turnAcceleration = 2600;
+    this.acceleration = 2600;
+    this.deceleration = 2400;
+    this.turnAcceleration = 3600;
     this.jumpForce = 490;
     this.gravity = 1280;
     this.maxFallSpeed = 760;
@@ -61,6 +61,8 @@ class Player {
       jump: false,
     };
     this.jumpJustPressed = false;
+    this.coyoteTimer = 0;
+    this.jumpBufferTimer = 0;
 
     // Animation & particle timers
     this.idleTime = 0;
@@ -110,8 +112,9 @@ class Player {
    */
   setJumpInput(active) {
     const next = Boolean(active);
-    if (next && !this.input.jump && this.isGrounded && this.canMove) {
+    if (next && !this.input.jump && this.canMove) {
       this.jumpJustPressed = true;
+      this.jumpBufferTimer = 0.11;
     }
     this.input.jump = next;
   }
@@ -124,6 +127,7 @@ class Player {
     this.input.right = false;
     this.input.jump = false;
     this.jumpJustPressed = false;
+    this.jumpBufferTimer = 0;
   }
 
   /**
@@ -235,6 +239,15 @@ class Player {
     }
     this._updateLandingParticles(dt);
 
+    if (this.jumpBufferTimer > 0) {
+      this.jumpBufferTimer = Math.max(0, this.jumpBufferTimer - dt);
+    }
+    if (this.isGrounded) {
+      this.coyoteTimer = 0.09;
+    } else if (this.coyoteTimer > 0) {
+      this.coyoteTimer = Math.max(0, this.coyoteTimer - dt);
+    }
+
     // Build quick lookup for the currently grounded platform
     let groundedPlatform = null;
     if (this.isGrounded && this.groundedPlatformId) {
@@ -266,12 +279,16 @@ class Player {
       this.vx = this._moveToward(this.vx, 0, this.deceleration * dt);
     }
 
-    // Handle Spacebar jump strictly while grounded
-    if (this.jumpJustPressed && this.isGrounded && this.canMove) {
+    // Handle buffered + coyote-aware jump without permitting mid-air double jumps
+    const wantsJump = this.jumpJustPressed || this.jumpBufferTimer > 0;
+    const canCoyoteJump = this.isGrounded || this.coyoteTimer > 0;
+    if (wantsJump && canCoyoteJump && this.canMove) {
       this.vy = -this.jumpForce;
       this.isGrounded = false;
       this.groundedPlatformId = null;
       groundedPlatform = null;
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
       this.jumpStretchTimer = 0.16;
       this.landSquashTimer = 0;
       this._spawnLandingDust(this.x, this.y);

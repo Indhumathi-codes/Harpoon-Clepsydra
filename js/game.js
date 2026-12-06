@@ -27,7 +27,12 @@ class GameEngine {
     this.rafId = null;
     this.lastTimestamp = 0;
     this.elapsedTime = 0;
-    this.maxDeltaTime = 0.1;
+    this.maxDeltaTime = 0.05;
+
+    this._heldLeftKeys = new Set();
+    this._heldRightKeys = new Set();
+    this._heldJumpKeys = new Set();
+    this._touchResetCallbacks = [];
 
     this.scene = 'title';
     this.currentLevel = 1;
@@ -374,19 +379,19 @@ class GameEngine {
   }
 
   _bindTouchControls() {
+    this._touchResetCallbacks = [];
+
     this._bindHoldButton(this.ui.touchLeftBtn, (pressed) => {
-      this.player.setMoveInput('left', pressed);
+      this.player.setMoveInput('left', pressed || this._heldLeftKeys.size > 0);
     });
     this._bindHoldButton(this.ui.touchRightBtn, (pressed) => {
-      this.player.setMoveInput('right', pressed);
+      this.player.setMoveInput('right', pressed || this._heldRightKeys.size > 0);
     });
     this._bindHoldButton(this.ui.touchJumpBtn, (pressed) => {
-      this.player.setJumpInput(pressed);
+      this.player.setJumpInput(pressed || this._heldJumpKeys.size > 0);
     });
 
-    if (this.ui.touchInteractBtn) {
-      this.ui.touchInteractBtn.addEventListener('click', this._onInteractClick);
-    }
+    this._bindTapButton(this.ui.touchInteractBtn, this._onInteractClick);
   }
 
   _bindHoldButton(button, onStateChange) {
@@ -394,38 +399,139 @@ class GameEngine {
       return;
     }
 
+    const activePointers = new Set();
+
+    const resetButton = () => {
+      activePointers.clear();
+      button.classList.remove('is-pressed');
+      onStateChange(false);
+    };
+    this._touchResetCallbacks.push(resetButton);
+
     const press = (event) => {
       event.preventDefault();
       if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
         return;
       }
+      if (event.pointerId !== undefined) {
+        activePointers.add(event.pointerId);
+        if (typeof button.setPointerCapture === 'function') {
+          try {
+            button.setPointerCapture(event.pointerId);
+          } catch (_) {
+            // Ignore capture errors for synthetic pointer events
+          }
+        }
+      }
       button.classList.add('is-pressed');
       onStateChange(true);
     };
 
-    const release = () => {
-      button.classList.remove('is-pressed');
-      onStateChange(false);
+    const release = (event) => {
+      if (event && event.pointerId !== undefined) {
+        activePointers.delete(event.pointerId);
+      } else {
+        activePointers.clear();
+      }
+      if (activePointers.size === 0) {
+        button.classList.remove('is-pressed');
+        onStateChange(false);
+      }
     };
+
+    const onLeave = (event) => {
+      if (
+        event &&
+        event.pointerId !== undefined &&
+        typeof button.hasPointerCapture === 'function' &&
+        button.hasPointerCapture(event.pointerId)
+      ) {
+        return;
+      }
+      release(event);
+    };
+
+    const preventMenu = (event) => event.preventDefault();
 
     button.addEventListener('pointerdown', press);
     button.addEventListener('pointerup', release);
     button.addEventListener('pointercancel', release);
-    button.addEventListener('pointerleave', release);
+    button.addEventListener('lostpointercapture', release);
+    button.addEventListener('pointerleave', onLeave);
+    button.addEventListener('contextmenu', preventMenu);
 
     this._touchCleanups.push(() => {
       button.removeEventListener('pointerdown', press);
       button.removeEventListener('pointerup', release);
       button.removeEventListener('pointercancel', release);
-      button.removeEventListener('pointerleave', release);
+      button.removeEventListener('lostpointercapture', release);
+      button.removeEventListener('pointerleave', onLeave);
+      button.removeEventListener('contextmenu', preventMenu);
+    });
+  }
+
+  _bindTapButton(button, onActivate) {
+    if (!button) {
+      return;
+    }
+
+    let lastPointerTime = -Infinity;
+    const resetVisual = () => {
+      button.classList.remove('is-pressed');
+    };
+    this._touchResetCallbacks.push(resetVisual);
+
+    const onPointerDown = (event) => {
+      event.preventDefault();
+      if (this.scene !== 'gameplay' || this.levelStatus !== 'playing' || this.isInstructionsOpen) {
+        return;
+      }
+      lastPointerTime = performance.now();
+      button.classList.add('is-pressed');
+      onActivate();
+    };
+
+    const onClick = (event) => {
+      if (performance.now() - lastPointerTime < 400) {
+        event.preventDefault();
+        return;
+      }
+      onActivate();
+    };
+
+    const preventMenu = (event) => event.preventDefault();
+
+    button.addEventListener('pointerdown', onPointerDown);
+    button.addEventListener('pointerup', resetVisual);
+    button.addEventListener('pointercancel', resetVisual);
+    button.addEventListener('lostpointercapture', resetVisual);
+    button.addEventListener('pointerleave', resetVisual);
+    button.addEventListener('click', onClick);
+    button.addEventListener('contextmenu', preventMenu);
+
+    this._touchCleanups.push(() => {
+      button.removeEventListener('pointerdown', onPointerDown);
+      button.removeEventListener('pointerup', resetVisual);
+      button.removeEventListener('pointercancel', resetVisual);
+      button.removeEventListener('lostpointercapture', resetVisual);
+      button.removeEventListener('pointerleave', resetVisual);
+      button.removeEventListener('click', onClick);
+      button.removeEventListener('contextmenu', preventMenu);
     });
   }
 
   _clearTouchPressedStates() {
+    this._heldLeftKeys.clear();
+    this._heldRightKeys.clear();
+    this._heldJumpKeys.clear();
+    for (const resetCb of this._touchResetCallbacks) {
+      resetCb();
+    }
     const buttons = [
       this.ui.touchLeftBtn,
       this.ui.touchRightBtn,
       this.ui.touchJumpBtn,
+      this.ui.touchInteractBtn,
     ];
     for (const btn of buttons) {
       if (btn) {
@@ -1432,6 +1538,7 @@ class GameEngine {
     this.levelStatus = 'playing';
     this.player.canMove = true;
     this.player.clearInput();
+    this._clearTouchPressedStates();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -1456,6 +1563,7 @@ class GameEngine {
     }
     this.levelStatus = 'playing';
     this.player.canMove = true;
+    this._clearTouchPressedStates();
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -1827,18 +1935,44 @@ class GameEngine {
     if (this.ui.howToPlayPanel) {
       this.ui.howToPlayPanel.removeEventListener('click', this._onBackdropClick);
     }
-    if (this.ui.touchInteractBtn) {
-      this.ui.touchInteractBtn.removeEventListener('click', this._onInteractClick);
-    }
     for (const cleanup of this._touchCleanups) {
       cleanup();
     }
     this._touchCleanups = [];
+    this._touchResetCallbacks = [];
 
     if (this._resizeObserver) {
       this._resizeObserver.disconnect();
       this._resizeObserver = null;
     }
+  }
+
+  _resolveInputAction(event) {
+    const code = event.code || '';
+    const key = event.key ? event.key.toLowerCase() : '';
+    if (code === 'KeyA' || code === 'ArrowLeft' || key === 'a' || key === 'arrowleft') {
+      return { action: 'left', token: code || (key === 'a' ? 'KeyA' : 'ArrowLeft') };
+    }
+    if (code === 'KeyD' || code === 'ArrowRight' || key === 'd' || key === 'arrowright') {
+      return { action: 'right', token: code || (key === 'd' ? 'KeyD' : 'ArrowRight') };
+    }
+    if (
+      code === 'Space' ||
+      code === 'KeyW' ||
+      code === 'ArrowUp' ||
+      key === ' ' ||
+      key === 'w' ||
+      key === 'arrowup'
+    ) {
+      return {
+        action: 'jump',
+        token: code || (key === 'w' ? 'KeyW' : (key === 'arrowup' ? 'ArrowUp' : 'Space')),
+      };
+    }
+    if (code === 'KeyE' || key === 'e') {
+      return { action: 'interact', token: 'KeyE' };
+    }
+    return null;
   }
 
   _handleKeyDown(event) {
@@ -1851,28 +1985,47 @@ class GameEngine {
       return;
     }
 
-    const key = event.key.toLowerCase();
-    if (event.code === 'KeyA' || key === 'a') {
+    const resolved = this._resolveInputAction(event);
+    if (!resolved) {
+      return;
+    }
+
+    event.preventDefault();
+    if (resolved.action === 'left') {
+      this._heldLeftKeys.add(resolved.token);
       this.player.setMoveInput('left', true);
-    } else if (event.code === 'KeyD' || key === 'd') {
+    } else if (resolved.action === 'right') {
+      this._heldRightKeys.add(resolved.token);
       this.player.setMoveInput('right', true);
-    } else if (event.code === 'Space' || event.key === ' ') {
-      event.preventDefault();
+    } else if (resolved.action === 'jump') {
+      this._heldJumpKeys.add(resolved.token);
       this.player.setJumpInput(true);
-    } else if ((event.code === 'KeyE' || key === 'e') && !event.repeat) {
-      event.preventDefault();
+    } else if (resolved.action === 'interact' && !event.repeat) {
       this.handleInteract();
     }
   }
 
   _handleKeyUp(event) {
-    const key = event.key.toLowerCase();
-    if (event.code === 'KeyA' || key === 'a') {
-      this.player.setMoveInput('left', false);
-    } else if (event.code === 'KeyD' || key === 'd') {
-      this.player.setMoveInput('right', false);
-    } else if (event.code === 'Space' || event.key === ' ') {
-      this.player.setJumpInput(false);
+    const resolved = this._resolveInputAction(event);
+    if (!resolved) {
+      return;
+    }
+
+    if (resolved.action === 'left') {
+      this._heldLeftKeys.delete(resolved.token);
+      if (this._heldLeftKeys.size === 0 && !this.ui.touchLeftBtn?.classList.contains('is-pressed')) {
+        this.player.setMoveInput('left', false);
+      }
+    } else if (resolved.action === 'right') {
+      this._heldRightKeys.delete(resolved.token);
+      if (this._heldRightKeys.size === 0 && !this.ui.touchRightBtn?.classList.contains('is-pressed')) {
+        this.player.setMoveInput('right', false);
+      }
+    } else if (resolved.action === 'jump') {
+      this._heldJumpKeys.delete(resolved.token);
+      if (this._heldJumpKeys.size === 0 && !this.ui.touchJumpBtn?.classList.contains('is-pressed')) {
+        this.player.setJumpInput(false);
+      }
     }
   }
 
