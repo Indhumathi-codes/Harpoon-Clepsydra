@@ -38,7 +38,8 @@ class GameEngine {
     this.currentLevel = 1;
     this.levelStatus = 'idle'; // 'idle' | 'intro' | 'playing' | 'failed' | 'completed'
     this.isInstructionsOpen = false;
-    this.level2Unlocked = this._loadLevel2Unlocked();
+    this.level2Unlocked = false;
+    this.level3Unlocked = false;
 
     this.maxLives = 3;
     this.lives = this.maxLives;
@@ -545,38 +546,23 @@ class GameEngine {
    * @private
    */
   _loadLevel2Unlocked() {
-    try {
-      return window.localStorage.getItem('harpoon_clepsydra_l2_unlocked') === 'true';
-    } catch (_) {
-      return false;
-    }
+    return this.level2Unlocked;
   }
 
   _unlockLevelTwo() {
     this.level2Unlocked = true;
-    try {
-      window.localStorage.setItem('harpoon_clepsydra_l2_unlocked', 'true');
-    } catch (_) {
-      // Ignore storage failures in restricted contexts
-    }
     this._syncLevelProgressionUI();
   }
 
   _loadLevel3Unlocked() {
-    try {
-      return window.localStorage.getItem('harpoon_clepsydra_l3_unlocked') === 'true';
-    } catch (_) {
-      return false;
-    }
+    return this.level3Unlocked;
   }
 
   _unlockLevelThree() {
-    this.level3Unlocked = true;
-    try {
-      window.localStorage.setItem('harpoon_clepsydra_l3_unlocked', 'true');
-    } catch (_) {
-      // Ignore storage failures in restricted contexts
+    if (!this.level2Unlocked) {
+      return;
     }
+    this.level3Unlocked = true;
     if (this.ui.levelLockNotice) {
       this.ui.levelLockNotice.hidden = true;
     }
@@ -663,7 +649,7 @@ class GameEngine {
       setText(this.ui.levelFailedHeading, 'THE HEART FELL SILENT');
       if (this.ui.retryLevelBtn) {
         const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
-        if (lbl) lbl.textContent = 'RETRY LEVEL 3';
+        if (lbl) lbl.textContent = 'RETRY';
       }
       setText(this.ui.levelCompleteKicker, 'FINAL VICTORY · ALL 3 LEVELS CLEARED');
       setText(this.ui.levelCompleteHeading, 'THE SKY-WHALE HEART RESTORED');
@@ -710,20 +696,20 @@ class GameEngine {
       setText(this.ui.levelFailedHeading, 'THE CLEPSYDRA HALTED');
       if (this.ui.retryLevelBtn) {
         const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
-        if (lbl) lbl.textContent = 'RETRY LEVEL 2';
+        if (lbl) lbl.textContent = 'RETRY';
       }
-      setText(this.ui.levelCompleteKicker, 'SUCCESS · LEVEL 2 CLEARED');
-      setText(this.ui.levelCompleteHeading, 'THE SNAPPING WINCHES COMPLETE');
+      setText(this.ui.levelCompleteKicker, 'THE SNAPPING WINCHES');
+      setText(this.ui.levelCompleteHeading, 'LEVEL 2 COMPLETED');
       setText(
         this.ui.levelCompleteSummary,
-        'All Level 2 puzzles completed! You balanced Vessels A–D, unlocked both gates, paired the opposite-polarity bridge (− ↔ +), and reached the Harpoon Arch exit.'
+        'All Level 2 objectives completed! Vessels A–D balanced, both gates opened, polarity bridge locked, and snapping winches survived.'
       );
       if (this.ui.continueNextLevelBtn) {
         this.ui.continueNextLevelBtn.hidden = false;
         this.ui.continueNextLevelBtn.style.display = '';
         const btnLabel = this.ui.continueNextLevelBtn.querySelector('.btn-label');
         if (btnLabel) {
-          btnLabel.textContent = 'CONTINUE TO LEVEL 3';
+          btnLabel.textContent = 'CONTINUE';
         }
       }
       if (this.ui.replayLevelBtn) {
@@ -731,12 +717,12 @@ class GameEngine {
         this.ui.replayLevelBtn.style.display = '';
         const replayLabel = this.ui.replayLevelBtn.querySelector('.btn-label');
         if (replayLabel) {
-          replayLabel.textContent = 'REPLAY LEVEL';
+          replayLabel.textContent = 'REPLAY';
         }
       }
       if (this.ui.successTitleBtn) {
         const titleLabel = this.ui.successTitleBtn.querySelector('.btn-label');
-        if (titleLabel) titleLabel.textContent = 'TITLE MENU';
+        if (titleLabel) titleLabel.textContent = 'MAIN MENU';
       }
       if (this.ui.continueNotice) {
         this.ui.continueNotice.textContent = '';
@@ -763,10 +749,10 @@ class GameEngine {
       setText(this.ui.levelFailedHeading, 'THE CLEPSYDRA HALTED');
       if (this.ui.retryLevelBtn) {
         const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
-        if (lbl) lbl.textContent = 'RETRY LEVEL 1';
+        if (lbl) lbl.textContent = 'RETRY';
       }
-      setText(this.ui.levelCompleteKicker, 'SUCCESS · LEVEL 1 CLEARED');
-      setText(this.ui.levelCompleteHeading, 'THE CLOUD DOCK COMPLETE');
+      setText(this.ui.levelCompleteKicker, 'THE CLOUD DOCK');
+      setText(this.ui.levelCompleteHeading, 'LEVEL 1 COMPLETED');
       setText(
         this.ui.levelCompleteSummary,
         'All Level 1 objectives completed! You balanced Vessels A & B, unlocked the gate, paired the polarity bridge, and reached the Cloud Dock exit.'
@@ -785,7 +771,7 @@ class GameEngine {
       }
       if (this.ui.successTitleBtn) {
         const titleLabel = this.ui.successTitleBtn.querySelector('.btn-label');
-        if (titleLabel) titleLabel.textContent = 'TITLE MENU';
+        if (titleLabel) titleLabel.textContent = 'MAIN MENU';
       }
       if (this.ui.continueNotice) {
         this.ui.continueNotice.hidden = true;
@@ -1518,6 +1504,15 @@ class GameEngine {
   startGame() {
     this.sound.unlock();
     this.closeInstructions();
+    this.level2Unlocked = false;
+    this.level3Unlocked = false;
+    try {
+      window.localStorage.removeItem('harpoon_clepsydra_l2_unlocked');
+      window.localStorage.removeItem('harpoon_clepsydra_l3_unlocked');
+    } catch (_) {
+      // Ignore storage errors
+    }
+    this._syncLevelProgressionUI();
     if (this.ui.levelLockNotice) {
       this.ui.levelLockNotice.hidden = true;
     }
@@ -1554,9 +1549,9 @@ class GameEngine {
     this.sound.unlock();
     this._setModalOpen(this.ui.levelFailedPanel, false);
     this._setModalOpen(this.ui.levelCompletePanel, false);
-    if (this.currentLevel === 3) {
+    if (this.currentLevel === 3 && this.level3Unlocked) {
       this.resetLevelThree();
-    } else if (this.currentLevel === 2) {
+    } else if (this.currentLevel === 2 && this.level2Unlocked) {
       this.resetLevelTwo();
     } else {
       this.resetLevelOne();
@@ -1715,6 +1710,10 @@ class GameEngine {
    */
   handleContinueNextLevel() {
     if (this.currentLevel === 1) {
+      if (!this.level2Unlocked) {
+        this.sound.playError();
+        return;
+      }
       this.sound.playGateOpen();
       this._setModalOpen(this.ui.levelCompletePanel, false);
       this.startLevelTwo();

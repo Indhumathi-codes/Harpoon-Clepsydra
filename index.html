@@ -4,17 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>HARPOON CLEPSYDRA</title>
-  <link rel="stylesheet" href="css/style.css?v=l3arrows">
-  <script defer src="js/skyEnvironment.js?v=l3arrows"></script>
-  <script defer src="js/soundEffects.js?v=l3arrows"></script>
-  <script defer src="js/waterSiphon.js?v=l3arrows"></script>
-  <script defer src="js/level1.js?v=l3arrows"></script>
-  <script defer src="js/level2Environment.js?v=l3arrows"></script>
-  <script defer src="js/level2.js?v=l3arrows"></script>
-  <script defer src="js/level3Environment.js?v=l3arrows"></script>
-  <script defer src="js/level3.js?v=l3arrows"></script>
-  <script defer src="js/player.js?v=l3arrows"></script>
-  <script defer src="js/game.js?v=l3arrows"></script>
+  <link rel="stylesheet" href="css/style.css?v=l3prog">
+  <script defer src="js/skyEnvironment.js?v=l3prog"></script>
+  <script defer src="js/soundEffects.js?v=l3prog"></script>
+  <script defer src="js/waterSiphon.js?v=l3prog"></script>
+  <script defer src="js/level1.js?v=l3prog"></script>
+  <script defer src="js/level2Environment.js?v=l3prog"></script>
+  <script defer src="js/level2.js?v=l3prog"></script>
+  <script defer src="js/level3Environment.js?v=l3prog"></script>
+  <script defer src="js/level3.js?v=l3prog"></script>
+  <script defer src="js/player.js?v=l3prog"></script>
+  <script defer src="js/game.js?v=l3prog"></script>
 </head>
 <body>
   <main id="game-shell" aria-label="Game viewport">
@@ -44,43 +44,7 @@
               <span class="btn-ornament" aria-hidden="true">&#9670;</span>
               <span class="btn-label">START GAME</span>
             </button>
-            <button
-              id="instructions-btn"
-              class="menu-btn menu-btn--secondary"
-              type="button"
-              aria-expanded="false"
-              aria-controls="how-to-play-panel"
-            >
-              <span class="btn-ornament" aria-hidden="true">&#9671;</span>
-              <span class="btn-label">INSTRUCTIONS</span>
-            </button>
           </nav>
-
-          <div class="level-progression-bar" aria-label="Level progression">
-            <button
-              id="level2-btn"
-              class="menu-btn menu-btn--secondary menu-btn--level-lock"
-              type="button"
-              data-unlocked="false"
-              aria-disabled="true"
-            >
-              <span id="level2-btn-ornament" class="btn-ornament" aria-hidden="true">&#128274;</span>
-              <span id="level2-btn-label" class="btn-label">LEVEL 2 &middot; LOCKED (CLEAR LEVEL 1)</span>
-            </button>
-            <button
-              id="level3-btn"
-              class="menu-btn menu-btn--secondary menu-btn--level-lock"
-              type="button"
-              data-unlocked="false"
-              aria-disabled="true"
-            >
-              <span id="level3-btn-ornament" class="btn-ornament" aria-hidden="true">&#128274;</span>
-              <span id="level3-btn-label" class="btn-label">LEVEL 3 &middot; LOCKED (CLEAR LEVEL 2)</span>
-            </button>
-            <p id="level-lock-notice" class="level-lock-notice" role="status" aria-live="polite" hidden>
-              Complete Level 1 to unlock Level 2 &ndash; The Snapping Winches.
-            </p>
-          </div>
         </section>
 
         <!-- How To Play Modal Section -->
@@ -288,10 +252,10 @@
             <div class="card-footer modal-actions">
               <button id="retry-level-btn" class="menu-btn menu-btn--primary menu-btn--compact" type="button">
                 <span class="btn-ornament" aria-hidden="true">&#8635;</span>
-                <span class="btn-label">RETRY LEVEL 1</span>
+                <span class="btn-label">RETRY</span>
               </button>
               <button id="fail-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
-                <span class="btn-label">TITLE MENU</span>
+                <span class="btn-label">MAIN MENU</span>
               </button>
             </div>
           </div>
@@ -307,8 +271,8 @@
         >
           <div class="how-to-play-card level-modal-card level-modal-card--success" role="dialog" aria-modal="true" aria-labelledby="level-complete-heading">
             <div class="card-header">
-              <span id="level-complete-kicker" class="card-kicker card-kicker--success">SUCCESS &middot; LEVEL 1 CLEARED</span>
-              <h2 id="level-complete-heading" class="card-title">THE CLOUD DOCK COMPLETE</h2>
+              <span id="level-complete-kicker" class="card-kicker card-kicker--success">THE CLOUD DOCK</span>
+              <h2 id="level-complete-heading" class="card-title">LEVEL 1 COMPLETED</h2>
             </div>
             <div class="card-body">
               <p id="level-complete-summary" class="modal-summary-text">
@@ -342,7 +306,7 @@
                 <span class="btn-label">REPLAY</span>
               </button>
               <button id="success-title-btn" class="menu-btn menu-btn--secondary menu-btn--compact" type="button">
-                <span class="btn-label">TITLE MENU</span>
+                <span class="btn-label">MAIN MENU</span>
               </button>
             </div>
           </div>
