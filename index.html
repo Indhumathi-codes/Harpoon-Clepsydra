@@ -4,15 +4,15 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>HARPOON CLEPSYDRA</title>
-  <link rel="stylesheet" href="css/style.css?v=l2w">
-  <script defer src="js/skyEnvironment.js?v=l2w"></script>
-  <script defer src="js/soundEffects.js?v=l2w"></script>
-  <script defer src="js/waterSiphon.js?v=l2w"></script>
-  <script defer src="js/level1.js?v=l2w"></script>
-  <script defer src="js/level2Environment.js?v=l2w"></script>
-  <script defer src="js/level2.js?v=l2w"></script>
-  <script defer src="js/player.js?v=l2w"></script>
-  <script defer src="js/game.js?v=l2w"></script>
+  <link rel="stylesheet" href="css/style.css?v=l2exit">
+  <script defer src="js/skyEnvironment.js?v=l2exit"></script>
+  <script defer src="js/soundEffects.js?v=l2exit"></script>
+  <script defer src="js/waterSiphon.js?v=l2exit"></script>
+  <script defer src="js/level1.js?v=l2exit"></script>
+  <script defer src="js/level2Environment.js?v=l2exit"></script>
+  <script defer src="js/level2.js?v=l2exit"></script>
+  <script defer src="js/player.js?v=l2exit"></script>
+  <script defer src="js/game.js?v=l2exit"></script>
 </head>
 <body>
   <main id="game-shell" aria-label="Game viewport">
@@ -64,6 +64,16 @@
             >
               <span id="level2-btn-ornament" class="btn-ornament" aria-hidden="true">&#128274;</span>
               <span id="level2-btn-label" class="btn-label">LEVEL 2 &middot; LOCKED (CLEAR LEVEL 1)</span>
+            </button>
+            <button
+              id="level3-btn"
+              class="menu-btn menu-btn--secondary menu-btn--level-lock"
+              type="button"
+              data-unlocked="false"
+              aria-disabled="true"
+            >
+              <span id="level3-btn-ornament" class="btn-ornament" aria-hidden="true">&#128274;</span>
+              <span id="level3-btn-label" class="btn-label">LEVEL 3 &middot; LOCKED (CLEAR LEVEL 2)</span>
             </button>
             <p id="level-lock-notice" class="level-lock-notice" role="status" aria-live="polite" hidden>
               Complete Level 1 to unlock Level 2 &ndash; The Snapping Winches.

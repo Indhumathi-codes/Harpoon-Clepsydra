@@ -296,6 +296,9 @@ class LevelTwo {
     if (this.bridgeLockBurst > 0) this.bridgeLockBurst = Math.max(0, this.bridgeLockBurst - dt * 1.3);
     if (this.bridgeRepelTimer > 0) this.bridgeRepelTimer = Math.max(0, this.bridgeRepelTimer - dt);
     if (this.polarityFeedbackTimer > 0) this.polarityFeedbackTimer = Math.max(0, this.polarityFeedbackTimer - dt);
+    if ((this.exitFeedbackTimer || 0) > 0) {
+      this.exitFeedbackTimer = Math.max(0, this.exitFeedbackTimer - dt);
+    }
 
     // Update proximity checks
     if (player) {
@@ -359,23 +362,34 @@ class LevelTwo {
     // Falling droplets into VESSEL A when SIPHON 1 is active
     this._updateDropletsAndParticles(dt);
 
-    // Check EXIT Harpoon Arch completion
-    if (
-      player &&
-      !this.exitTriggered &&
-      this.upperGateOpen &&
-      this.lowerGateOpen &&
-      this.vessels.D.matched &&
-      this.bridgeStable
-    ) {
+    // Check EXIT Harpoon Arch completion (require all Level 2 objectives)
+    if (player && !this.exitTriggered) {
       const nearExit =
         Math.abs(player.x - this.pos.exit.x) <= 36 &&
         Math.abs(player.y - this.pos.exit.y) <= 62;
-      if (nearExit) {
+      const allObjectivesComplete =
+        this.upperGateUnlocked &&
+        this.lowerGateUnlocked &&
+        this.upperGateOpen &&
+        this.lowerGateOpen &&
+        this.vessels.D.matched &&
+        this.bridgeStable;
+
+      if (nearExit && allObjectivesComplete) {
         this.exitTriggered = true;
         if (typeof this.callbacks.onExitReached === 'function') {
           this.callbacks.onExitReached();
         }
+      } else if (nearExit && !allObjectivesComplete && (this.exitFeedbackTimer || 0) <= 0) {
+        this.exitFeedbackTimer = 2.0;
+        const missing = !this.upperGateOpen
+          ? 'Open the UPPER GATE'
+          : !this.vessels.D.matched
+            ? 'Match VESSEL D to 40%'
+            : !this.lowerGateOpen
+              ? 'Open the LOWER GATE'
+              : 'Pair − & + to lock the Polarity Bridge';
+        this._emitError(`EXIT locked! Complete remaining objective: ${missing}.`);
       }
     }
   }
@@ -601,7 +615,7 @@ class LevelTwo {
       const gx = this.pos.upperGate.x;
       const gy = this.pos.upperGate.y;
       const barrierX = gx - 14 - player.width * 0.5;
-      if (Math.abs(player.y - gy) < 70 && player.x > barrierX && player.x < gx + 28) {
+      if (player.y > gy - 140 && player.y < gy + 65 && player.x > barrierX && player.x < gx + 36) {
         player.x = barrierX;
         if (player.vx > 0) player.vx = 0;
         if (this.upperGateFeedbackTimer <= 0 && !this.upperGateUnlocked) {
@@ -615,7 +629,7 @@ class LevelTwo {
       const gx = this.pos.lowerGate.x;
       const gy = this.pos.lowerGate.y;
       const barrierX = gx - 14 - player.width * 0.5;
-      if (Math.abs(player.y - gy) < 70 && player.x > barrierX && player.x < gx + 28) {
+      if (player.y > gy - 155 && player.y < gy + 65 && player.x > barrierX && player.x < gx + 36) {
         player.x = barrierX;
         if (player.vx > 0) player.vx = 0;
         if (this.lowerGateFeedbackTimer <= 0 && !this.lowerGateUnlocked) {

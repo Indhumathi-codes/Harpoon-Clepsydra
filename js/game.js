@@ -167,6 +167,9 @@ class GameEngine {
       level2Btn: uiRefs.level2Btn || null,
       level2BtnOrnament: uiRefs.level2BtnOrnament || null,
       level2BtnLabel: uiRefs.level2BtnLabel || null,
+      level3Btn: uiRefs.level3Btn || null,
+      level3BtnOrnament: uiRefs.level3BtnOrnament || null,
+      level3BtnLabel: uiRefs.level3BtnLabel || null,
       levelLockNotice: uiRefs.levelLockNotice || null,
       hudSectorText: uiRefs.hudSectorText || null,
       statusBannerLabel: uiRefs.statusBannerLabel || null,
@@ -220,6 +223,8 @@ class GameEngine {
       touchInteractBtn: uiRefs.touchInteractBtn || null,
     };
 
+    this.level3Unlocked = this._loadLevel3Unlocked();
+
     this._onFrame = this._frame.bind(this);
     this._onResize = this.resize.bind(this);
     this._onVisibilityChange = this._handleVisibilityChange.bind(this);
@@ -232,6 +237,7 @@ class GameEngine {
     this._onStartClick = () => this.startGame();
     this._onInstructionsClick = () => this.openInstructions();
     this._onLevel2Click = () => this.startLevelTwo();
+    this._onLevel3Click = () => this.startLevelThree();
     this._onCloseInstructionsClick = () => this.closeInstructions();
     this._onBeginLevelClick = () => this.beginLevel();
     this._onRetryLevelClick = () => this.retryLevel();
@@ -278,6 +284,7 @@ class GameEngine {
       [this.ui.startBtn, this._onStartClick],
       [this.ui.instructionsBtn, this._onInstructionsClick],
       [this.ui.level2Btn, this._onLevel2Click],
+      [this.ui.level3Btn, this._onLevel3Click],
       [this.ui.closeInstructionsBtn, this._onCloseInstructionsClick],
       [this.ui.beginLevelBtn, this._onBeginLevelClick],
       [this.ui.introTitleBtn, this._onReturnTitleClick],
@@ -383,6 +390,27 @@ class GameEngine {
     this._syncLevelProgressionUI();
   }
 
+  _loadLevel3Unlocked() {
+    try {
+      return window.localStorage.getItem('harpoon_clepsydra_l3_unlocked') === 'true';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  _unlockLevelThree() {
+    this.level3Unlocked = true;
+    try {
+      window.localStorage.setItem('harpoon_clepsydra_l3_unlocked', 'true');
+    } catch (_) {
+      // Ignore storage failures in restricted contexts
+    }
+    if (this.ui.levelLockNotice) {
+      this.ui.levelLockNotice.hidden = true;
+    }
+    this._syncLevelProgressionUI();
+  }
+
   _syncLevelProgressionUI() {
     if (this.ui.level2Btn) {
       this.ui.level2Btn.dataset.unlocked = String(this.level2Unlocked);
@@ -396,7 +424,19 @@ class GameEngine {
         ? 'LEVEL 2 · THE SNAPPING WINCHES'
         : 'LEVEL 2 · LOCKED (CLEAR LEVEL 1)';
     }
-    if (this.level2Unlocked && this.ui.levelLockNotice) {
+    if (this.ui.level3Btn) {
+      this.ui.level3Btn.dataset.unlocked = String(this.level3Unlocked);
+      this.ui.level3Btn.setAttribute('aria-disabled', String(!this.level3Unlocked));
+    }
+    if (this.ui.level3BtnOrnament) {
+      this.ui.level3BtnOrnament.textContent = this.level3Unlocked ? '◆' : '🔒';
+    }
+    if (this.ui.level3BtnLabel) {
+      this.ui.level3BtnLabel.textContent = this.level3Unlocked
+        ? 'LEVEL 3 · UNLOCKED (COMING NEXT)'
+        : 'LEVEL 3 · LOCKED (CLEAR LEVEL 2)';
+    }
+    if (this.level2Unlocked && this.level3Unlocked && this.ui.levelLockNotice) {
       this.ui.levelLockNotice.hidden = true;
     }
   }
@@ -456,12 +496,22 @@ class GameEngine {
         'All Level 2 puzzles completed! You balanced Vessels A–D, unlocked both gates, paired the opposite-polarity bridge (− ↔ +), and reached the Harpoon Arch exit.'
       );
       if (this.ui.continueNextLevelBtn) {
-        this.ui.continueNextLevelBtn.hidden = true;
-        this.ui.continueNextLevelBtn.style.display = 'none';
+        this.ui.continueNextLevelBtn.hidden = false;
+        this.ui.continueNextLevelBtn.style.display = '';
+        const btnLabel = this.ui.continueNextLevelBtn.querySelector('.btn-label');
+        if (btnLabel) {
+          btnLabel.textContent = 'CONTINUE TO LEVEL 3';
+        }
+      }
+      if (this.ui.replayLevelBtn) {
+        const replayLabel = this.ui.replayLevelBtn.querySelector('.btn-label');
+        if (replayLabel) {
+          replayLabel.textContent = 'REPLAY LEVEL';
+        }
       }
       if (this.ui.continueNotice) {
-        this.ui.continueNotice.textContent = 'Level 3 is coming in the next phase — replay Level 2 or return to the Title Menu.';
-        this.ui.continueNotice.hidden = false;
+        this.ui.continueNotice.textContent = '';
+        this.ui.continueNotice.hidden = true;
       }
     } else {
       setText(this.ui.levelIntroKicker, 'LEVEL 1 · BEGINNER DOCK');
@@ -1127,8 +1177,24 @@ class GameEngine {
     if (this.levelStatus !== 'playing') {
       return;
     }
+    if (this.currentLevel === 1) {
+      if (this.ui.continueNextLevelBtn) {
+        const btnLabel = this.ui.continueNextLevelBtn.querySelector('.btn-label');
+        if (btnLabel) {
+          btnLabel.textContent = 'CONTINUE';
+        }
+      }
+      if (this.ui.replayLevelBtn) {
+        const replayLabel = this.ui.replayLevelBtn.querySelector('.btn-label');
+        if (replayLabel) {
+          replayLabel.textContent = 'REPLAY';
+        }
+      }
+    }
     if (this.currentLevel === 2) {
       const l2Done =
+        this.level2.upperGateUnlocked &&
+        this.level2.lowerGateUnlocked &&
         this.level2.upperGateOpen &&
         this.level2.lowerGateOpen &&
         this.level2.vessels.D.matched &&
@@ -1142,12 +1208,21 @@ class GameEngine {
       this.player.clearInput();
       this._clearTouchPressedStates();
       this.sound.playLevelComplete();
+      this._unlockLevelThree();
 
+      if (this.ui.levelCompleteSummary) {
+        this.ui.levelCompleteSummary.textContent =
+          `All 5 / 5 objectives cleared across the Sky-Whale Docks — multi-vessel siphons balanced, opposite-polarity bridge locked, and snapping winches survived with ${this.lives} / ${this.maxLives} lives left!`;
+      }
       if (this.ui.successLivesStat) {
         this.ui.successLivesStat.textContent = `${this.lives} / ${this.maxLives}`;
       }
       if (this.ui.successTimeStat) {
         this.ui.successTimeStat.textContent = this._formatTimer(this.timeRemaining);
+      }
+      if (this.ui.continueNotice) {
+        this.ui.continueNotice.textContent = '';
+        this.ui.continueNotice.hidden = true;
       }
       this._setModalOpen(this.ui.levelCompletePanel, true);
       return;
@@ -1186,12 +1261,24 @@ class GameEngine {
    * Transition from Level 1 Success screen into Level 2 – The Snapping Winches.
    */
   handleContinueNextLevel() {
-    if (this.currentLevel !== 1) {
+    if (this.currentLevel === 1) {
+      this.sound.playGateOpen();
+      this._setModalOpen(this.ui.levelCompletePanel, false);
+      this.startLevelTwo();
       return;
     }
-    this.sound.playGateOpen();
-    this._setModalOpen(this.ui.levelCompletePanel, false);
-    this.startLevelTwo();
+    if (this.currentLevel === 2) {
+      if (!this.level3Unlocked) {
+        this.sound.playError();
+        return;
+      }
+      this.sound.playGateOpen();
+      if (this.ui.continueNotice) {
+        this.ui.continueNotice.textContent =
+          'Level 3 is unlocked on the Title Menu! Level 3 gameplay arrives in the next phase — replay Level 2 or return to the Title Menu.';
+        this.ui.continueNotice.hidden = false;
+      }
+    }
   }
 
   /**
@@ -1202,6 +1289,7 @@ class GameEngine {
     if (!this.level2Unlocked) {
       this.sound.playError();
       if (this.ui.levelLockNotice) {
+        this.ui.levelLockNotice.textContent = 'Complete Level 1 to unlock Level 2 – The Snapping Winches.';
         this.ui.levelLockNotice.hidden = false;
       }
       return false;
@@ -1219,6 +1307,29 @@ class GameEngine {
     this._setModalOpen(this.ui.levelCompletePanel, false);
     this._setModalOpen(this.ui.levelIntroPanel, true);
     return true;
+  }
+
+  /**
+   * Guard Level 3 access until Level 2 is completed. Level 3 gameplay arrives in the next phase.
+   * @returns {boolean} Always false while Level 3 gameplay is not yet implemented.
+   */
+  startLevelThree() {
+    if (!this.level3Unlocked) {
+      this.sound.playError();
+      if (this.ui.levelLockNotice) {
+        this.ui.levelLockNotice.textContent = 'Complete Level 2 – The Snapping Winches to unlock Level 3.';
+        this.ui.levelLockNotice.hidden = false;
+      }
+      return false;
+    }
+
+    this.sound.playGateOpen();
+    if (this.ui.levelLockNotice) {
+      this.ui.levelLockNotice.textContent =
+        'Level 3 is unlocked! Level 3 gameplay will be implemented in the next phase.';
+      this.ui.levelLockNotice.hidden = false;
+    }
+    return false;
   }
 
   /**
@@ -1341,6 +1452,7 @@ class GameEngine {
       [this.ui.startBtn, this._onStartClick],
       [this.ui.instructionsBtn, this._onInstructionsClick],
       [this.ui.level2Btn, this._onLevel2Click],
+      [this.ui.level3Btn, this._onLevel3Click],
       [this.ui.closeInstructionsBtn, this._onCloseInstructionsClick],
       [this.ui.beginLevelBtn, this._onBeginLevelClick],
       [this.ui.introTitleBtn, this._onReturnTitleClick],
@@ -1643,6 +1755,9 @@ document.addEventListener('DOMContentLoaded', () => {
     level2Btn: document.getElementById('level2-btn'),
     level2BtnOrnament: document.getElementById('level2-btn-ornament'),
     level2BtnLabel: document.getElementById('level2-btn-label'),
+    level3Btn: document.getElementById('level3-btn'),
+    level3BtnOrnament: document.getElementById('level3-btn-ornament'),
+    level3BtnLabel: document.getElementById('level3-btn-label'),
     levelLockNotice: document.getElementById('level-lock-notice'),
     hudSectorText: document.getElementById('hud-sector-text'),
     statusBannerLabel: document.getElementById('status-banner-label'),
