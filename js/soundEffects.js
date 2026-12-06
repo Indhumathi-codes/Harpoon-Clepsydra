@@ -237,6 +237,13 @@ class SoundManager {
   }
 
   /**
+   * Play triumphant harmonic chord when the Sky-Whale Heart awakens.
+   */
+  playHeartAwaken() {
+    this._playArpeggio([392.0, 493.88, 587.33, 783.99, 987.77, 1174.66], 0.085, 0.075, 'triangle');
+  }
+
+  /**
    * Helper for clean multi-note fantasy arpeggios.
    * @private
    */

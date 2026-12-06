@@ -293,7 +293,8 @@ class LevelThreeEnvironment {
    * @param {number} height
    * @param {number} elapsedTime
    */
-  render(ctx, width, height, elapsedTime) {
+  render(ctx, width, height, elapsedTime, options = {}) {
+    const showPreviewProps = options.showPreviewProps !== false;
     const heartbeat = this._getHeartbeat(elapsedTime);
 
     this._renderChamberSky(ctx, width, height, elapsedTime, heartbeat);
@@ -312,12 +313,12 @@ class LevelThreeEnvironment {
     this._renderArterialPipes(ctx, platforms, elapsedTime, heartbeat);
     this._renderJumpRouteGuides(ctx, platforms, elapsedTime);
 
-    this._renderStartDock(ctx, platforms[0], elapsedTime);
-    this._renderValveDeck(ctx, platforms[1], elapsedTime);
-    this._renderArteryGateDeck(ctx, platforms[2], elapsedTime);
-    this._renderSuspendedVesselLoft(ctx, platforms[3], elapsedTime, heartbeat);
-    this._renderCoreCrucibleDeck(ctx, platforms[4], elapsedTime, heartbeat);
-    this._renderPolarityApproachDeck(ctx, platforms[5], elapsedTime, heartbeat);
+    this._renderStartDock(ctx, platforms[0], elapsedTime, showPreviewProps);
+    this._renderValveDeck(ctx, platforms[1], elapsedTime, showPreviewProps);
+    this._renderArteryGateDeck(ctx, platforms[2], elapsedTime, showPreviewProps);
+    this._renderSuspendedVesselLoft(ctx, platforms[3], elapsedTime, heartbeat, showPreviewProps);
+    this._renderCoreCrucibleDeck(ctx, platforms[4], elapsedTime, heartbeat, showPreviewProps);
+    this._renderPolarityApproachDeck(ctx, platforms[5], elapsedTime, heartbeat, showPreviewProps);
     this._renderHeartSanctum(ctx, platforms[6], elapsedTime, heartbeat);
 
     this._renderCloudLayer(ctx, this.cloudLayers[2], elapsedTime, '#141c3c', '#3c4d7e');
@@ -624,7 +625,7 @@ class LevelThreeEnvironment {
     ctx.restore();
   }
 
-  _renderStartDock(ctx, platform, elapsedTime) {
+  _renderStartDock(ctx, platform, elapsedTime, showPreviewProps = true) {
     this._renderDockDeck(ctx, platform, { trimColor: '#88eef8', depth: 40 });
     const y = platform.anchorY;
     const beaconX = platform.left + 44;
@@ -640,12 +641,14 @@ class LevelThreeEnvironment {
     this._renderGlow(ctx, beaconX, y - 62, 24, 'rgba(118, 242, 255, 0.85)', elapsedTime);
     this._renderBadge(ctx, beaconX + 36, y - 76, 'START · HEART DOCK', '#88eef8');
 
-    // Ancient intake wheel on right side of start dock
-    this._renderGearWheel(ctx, platform.right - 36, y - 24, 18, 8, elapsedTime * 0.6, '#7a5a3a', '#d7a461', 0.9);
+    if (showPreviewProps) {
+      // Ancient intake wheel on right side of start dock
+      this._renderGearWheel(ctx, platform.right - 36, y - 24, 18, 8, elapsedTime * 0.6, '#7a5a3a', '#d7a461', 0.9);
+    }
     ctx.restore();
   }
 
-  _renderValveDeck(ctx, platform, elapsedTime) {
+  _renderValveDeck(ctx, platform, elapsedTime, showPreviewProps = true) {
     this._renderDockDeck(ctx, platform, { trimColor: '#e4b36a', depth: 38 });
     const y = platform.anchorY;
     const cx = platform.anchorX;
@@ -656,23 +659,27 @@ class LevelThreeEnvironment {
     // Spinning hydro turbine wheel under deck
     this._renderGearWheel(ctx, cx + 28, y + 34, 22, 10, elapsedTime * 1.1, '#4b5a7a', '#e4b36a', 0.92);
 
-    // Ancient siphon manifold stand + Vessel preview
-    this._renderAncientVessel(ctx, cx - 32, y, 'VESSEL Ω-1', 0.42, '#70e2f4', elapsedTime);
-    this._renderValveStand(ctx, cx + 38, y, 'VALVE MANIFOLD', elapsedTime);
+    if (showPreviewProps) {
+      // Ancient siphon manifold stand + Vessel preview
+      this._renderAncientVessel(ctx, cx - 32, y, 'VESSEL Ω-1', 0.42, '#70e2f4', elapsedTime);
+      this._renderValveStand(ctx, cx + 38, y, 'VALVE MANIFOLD', elapsedTime);
+    }
     ctx.restore();
   }
 
-  _renderArteryGateDeck(ctx, platform, elapsedTime) {
+  _renderArteryGateDeck(ctx, platform, elapsedTime, showPreviewProps = true) {
     this._renderDockDeck(ctx, platform, { trimColor: '#98e8f8', depth: 34 });
     const y = platform.anchorY;
     const gateX = platform.left + 84;
 
-    ctx.save();
-    this._renderArchGatePreview(ctx, gateX, y, 'CHAMBER GATE I', '#80e8f8', elapsedTime);
-    ctx.restore();
+    if (showPreviewProps) {
+      ctx.save();
+      this._renderArchGatePreview(ctx, gateX, y, 'CHAMBER GATE I', '#80e8f8', elapsedTime);
+      ctx.restore();
+    }
   }
 
-  _renderSuspendedVesselLoft(ctx, platform, elapsedTime, heartbeat) {
+  _renderSuspendedVesselLoft(ctx, platform, elapsedTime, heartbeat, showPreviewProps = true) {
     this._renderDockDeck(ctx, platform, { trimColor: '#f2ba72', depth: 36 });
     const y = platform.anchorY;
     const leftVx = platform.left + 58;
@@ -689,12 +696,14 @@ class LevelThreeEnvironment {
       ctx.stroke();
     }
 
-    this._renderAncientVessel(ctx, leftVx, y - 8, 'VESSEL α', 0.64 + heartbeat * 0.04, '#88f0ff', elapsedTime);
-    this._renderAncientVessel(ctx, rightVx, y - 8, 'VESSEL β', 0.35 + heartbeat * 0.04, '#ffb488', elapsedTime);
+    if (showPreviewProps) {
+      this._renderAncientVessel(ctx, leftVx, y - 8, 'VESSEL α', 0.64 + heartbeat * 0.04, '#88f0ff', elapsedTime);
+      this._renderAncientVessel(ctx, rightVx, y - 8, 'VESSEL β', 0.35 + heartbeat * 0.04, '#ffb488', elapsedTime);
+    }
     ctx.restore();
   }
 
-  _renderCoreCrucibleDeck(ctx, platform, elapsedTime, heartbeat) {
+  _renderCoreCrucibleDeck(ctx, platform, elapsedTime, heartbeat, showPreviewProps = true) {
     this._renderDockDeck(ctx, platform, { trimColor: '#f0b870', depth: 42 });
     const y = platform.anchorY;
 
@@ -703,31 +712,35 @@ class LevelThreeEnvironment {
     this._renderGearWheel(ctx, platform.left + 44, y + 32, 20, 8, -elapsedTime * 0.9, '#39476b', '#d7a461', 0.88);
     this._renderGearWheel(ctx, platform.right - 44, y + 32, 18, 8, elapsedTime * 1.05, '#39476b', '#d7a461', 0.88);
 
-    this._renderArchGatePreview(ctx, platform.left + 44, y, 'CHAMBER GATE II', '#f4bd78', elapsedTime);
-    this._renderAncientVessel(ctx, platform.anchorX + 12, y, 'VESSEL γ', 0.52 + heartbeat * 0.03, '#88f0ff', elapsedTime);
-    this._renderPolarityPedestal(ctx, platform.right - 34, y, 'POS (+)', '+', '#7deef8', elapsedTime);
+    if (showPreviewProps) {
+      this._renderArchGatePreview(ctx, platform.left + 44, y, 'CHAMBER GATE II', '#f4bd78', elapsedTime);
+      this._renderAncientVessel(ctx, platform.anchorX + 12, y, 'VESSEL γ', 0.52 + heartbeat * 0.03, '#88f0ff', elapsedTime);
+      this._renderPolarityPedestal(ctx, platform.right - 34, y, 'POS (+)', '+', '#7deef8', elapsedTime);
+    }
     ctx.restore();
   }
 
-  _renderPolarityApproachDeck(ctx, platform, elapsedTime, heartbeat) {
+  _renderPolarityApproachDeck(ctx, platform, elapsedTime, heartbeat, showPreviewProps = true) {
     this._renderDockDeck(ctx, platform, { trimColor: '#88eef8', depth: 34 });
     const y = platform.anchorY;
 
-    ctx.save();
-    this._renderPolarityPedestal(ctx, platform.left + 38, y, 'NEG (−)', '−', '#ffb284', elapsedTime);
-    this._renderPolarityPedestal(ctx, platform.right - 34, y, 'CORE SOCKET', '◇', '#ffe29c', elapsedTime);
+    if (showPreviewProps) {
+      ctx.save();
+      this._renderPolarityPedestal(ctx, platform.left + 38, y, 'NEG (−)', '−', '#ffb284', elapsedTime);
+      this._renderPolarityPedestal(ctx, platform.right - 34, y, 'CORE SOCKET', '◇', '#ffe29c', elapsedTime);
 
-    // Etheric shimmer preview arc across the final gap toward the Sanctum
-    const pulse = 0.25 + heartbeat * 0.32;
-    ctx.strokeStyle = `rgba(255, 206, 134, ${pulse.toFixed(3)})`;
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([7, 6]);
-    ctx.beginPath();
-    ctx.moveTo(platform.right - 10, y - 10);
-    ctx.lineTo(platform.right + 44, y - 62);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
+      // Etheric shimmer preview arc across the final gap toward the Sanctum
+      const pulse = 0.25 + heartbeat * 0.32;
+      ctx.strokeStyle = `rgba(255, 206, 134, ${pulse.toFixed(3)})`;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath();
+      ctx.moveTo(platform.right - 10, y - 10);
+      ctx.lineTo(platform.right + 44, y - 62);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
   }
 
   _renderHeartSanctum(ctx, platform, elapsedTime, heartbeat) {
