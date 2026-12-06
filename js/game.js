@@ -43,6 +43,8 @@ class GameEngine {
     this.sound = new SoundManager();
     this.skyEnvironment = new SkyEnvironment();
     this.level2Env = new LevelTwoEnvironment();
+    this.level3Env = new LevelThreeEnvironment();
+    this._heartSanctumNotified = false;
 
     this.level2 = new LevelTwo({
       onTransferTick: (fillLevel) => this.sound.playDroplet(fillLevel),
@@ -433,7 +435,7 @@ class GameEngine {
     }
     if (this.ui.level3BtnLabel) {
       this.ui.level3BtnLabel.textContent = this.level3Unlocked
-        ? 'LEVEL 3 · UNLOCKED (COMING NEXT)'
+        ? 'LEVEL 3 · THE SKY-WHALE HEART'
         : 'LEVEL 3 · LOCKED (CLEAR LEVEL 2)';
     }
     if (this.level2Unlocked && this.level3Unlocked && this.ui.levelLockNotice) {
@@ -446,9 +448,11 @@ class GameEngine {
     if (this.ui.stage) {
       this.ui.stage.dataset.level = String(levelNumber);
     }
-    const label = levelNumber === 2
-      ? 'LEVEL 2 · THE SNAPPING WINCHES'
-      : 'LEVEL 1 · THE CLOUD DOCK';
+    const label = levelNumber === 3
+      ? 'LEVEL 3 · THE SKY-WHALE HEART'
+      : (levelNumber === 2
+        ? 'LEVEL 2 · THE SNAPPING WINCHES'
+        : 'LEVEL 1 · THE CLOUD DOCK');
     if (this.ui.hudSectorText) {
       this.ui.hudSectorText.textContent = label;
     }
@@ -458,6 +462,7 @@ class GameEngine {
   }
 
   _configureLevelCopy(levelNumber) {
+    const isL3 = levelNumber === 3;
     const isL2 = levelNumber === 2;
     const setText = (el, text) => {
       if (el) el.textContent = text;
@@ -466,7 +471,34 @@ class GameEngine {
       if (el) el.innerHTML = html;
     };
 
-    if (isL2) {
+    if (isL3) {
+      setText(this.ui.levelIntroKicker, 'LEVEL 3 · THE SKY-WHALE HEART');
+      setText(this.ui.levelIntroHeading, 'THE SKY-WHALE HEART');
+      setHtml(
+        this.ui.levelIntroMission,
+        'Enter the colossal <strong>Sky-Whale Heart</strong> chamber! Traverse the multi-height floating rib vaults, ' +
+        'survey the ancient water machinery, suspended vessels, chamber gates, and polarity conduits, and reach the glowing ' +
+        '<strong>Sky-Whale Heart Sanctum</strong>. <em>(Chamber puzzles &amp; final trial arrive in the next phase.)</em>'
+      );
+      setText(this.ui.levelIntroBadge1, 'A / D · Space');
+      setText(this.ui.levelIntroTip1, 'Move and leap smoothly across floating platforms and check lower and upper chamber decks.');
+      setText(this.ui.levelIntroBadge2, '3 LIVES · 03:30');
+      setText(this.ui.levelIntroTip2, 'Follow the glowing conduit arcs upward toward the Sky-Whale Heart Sanctum on the far right.');
+      if (this.ui.beginLevelBtn) {
+        const lbl = this.ui.beginLevelBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'BEGIN LEVEL 3';
+      }
+      setText(this.ui.levelFailedKicker, 'LEVEL 3 FAILED');
+      setText(this.ui.levelFailedHeading, 'LOST IN THE HEART ABYSS');
+      if (this.ui.retryLevelBtn) {
+        const lbl = this.ui.retryLevelBtn.querySelector('.btn-label');
+        if (lbl) lbl.textContent = 'RETRY LEVEL 3';
+      }
+      if (this.ui.continueNotice) {
+        this.ui.continueNotice.textContent = '';
+        this.ui.continueNotice.hidden = true;
+      }
+    } else if (isL2) {
       setText(this.ui.levelIntroKicker, 'LEVEL 2 · THE SNAPPING WINCHES');
       setText(this.ui.levelIntroHeading, 'THE SNAPPING WINCHES');
       setHtml(
@@ -551,21 +583,29 @@ class GameEngine {
       }
     }
 
-    const stepTexts = isL2
+    const stepTexts = isL3
       ? [
-          'Fill VESSEL A via SIPHON 1.',
-          'Match VESSEL B (70%) & VESSEL C (50%).',
-          'Open UPPER GATE & match VESSEL D (40%).',
-          'Open LOWER GATE & pair (− ↔ +) bridge.',
-          'Cross the bridge to the EXIT Arch.',
+          'Explore START · HEART DOCK & Valve Deck.',
+          'Climb to Suspended Vessels α & β.',
+          'Survey Core Crucible & Chamber Gates.',
+          'Cross the Polarity Conduit approach.',
+          'Reach the Sky-Whale Heart Sanctum.',
         ]
-      : [
-          'Find and operate the water siphon.',
-          'Match the vessel water levels.',
-          'Open the matching gate.',
-          'Pair opposite-polarity blocks to create a stable bridge.',
-          'Reach the exit.',
-        ];
+      : (isL2
+        ? [
+            'Fill VESSEL A via SIPHON 1.',
+            'Match VESSEL B (70%) & VESSEL C (50%).',
+            'Open UPPER GATE & match VESSEL D (40%).',
+            'Open LOWER GATE & pair (− ↔ +) bridge.',
+            'Cross the bridge to the EXIT Arch.',
+          ]
+        : [
+            'Find and operate the water siphon.',
+            'Match the vessel water levels.',
+            'Open the matching gate.',
+            'Pair opposite-polarity blocks to create a stable bridge.',
+            'Reach the exit.',
+          ]);
     if (this.ui.objectiveSteps && this.ui.objectiveSteps.length) {
       for (let i = 0; i < this.ui.objectiveSteps.length; i++) {
         const stepEl = this.ui.objectiveSteps[i];
@@ -621,7 +661,9 @@ class GameEngine {
     this._lastHintText = null;
 
     this._syncObjectiveHUD();
-    if (this.currentLevel === 2) {
+    if (this.currentLevel === 3) {
+      this._syncLevelThreeUI();
+    } else if (this.currentLevel === 2) {
       this._syncLevelTwoUI();
     } else {
       this._syncInteractionUI();
@@ -672,6 +714,48 @@ class GameEngine {
   }
 
   /**
+   * Reset Level 3 environment state, spawn position, lives, timer, and chamber HUD.
+   */
+  resetLevelThree() {
+    this._applyLevelMetadata(3);
+    this._configureLevelCopy(3);
+    this.levelDuration = 210;
+    this.lives = this.maxLives;
+    this.timeRemaining = this.levelDuration;
+    this.completedSteps = [false, false, false, false, false];
+    this.currentObjectiveStep = 1;
+    this._objectiveFeedbackTimer = 0;
+    this._actionFeedbackTimer = 0;
+    this._actionFeedbackText = '';
+    this._damageFlashTimer = 0;
+    this._heartSanctumNotified = false;
+
+    if (this.ui.objectiveFeedback) {
+      this.ui.objectiveFeedback.hidden = true;
+    }
+
+    const l3Platforms = this.level3Env.getPlatforms(this.elapsedTime);
+    const startPlat = l3Platforms[0];
+    this.player.clearInput();
+    this.player.invulnerabilityTimer = 0;
+    this.player.isInvulnerable = false;
+    this.player.facing = 1;
+    this.player.respawnOnPlatform(startPlat, -18);
+
+    this._lastSiphonActive = null;
+    this._lastSiphonNear = null;
+    this._lastSiphonMatched = null;
+    this._lastSiphonOvershot = null;
+    this._lastWaterText = null;
+    this._lastLives = null;
+    this._lastTimerText = null;
+    this._lastHintText = null;
+
+    this._syncObjectiveHUD();
+    this._syncLevelThreeUI();
+  }
+
+  /**
    * Trigger interaction with the closest nearby interactive object in the active level.
    */
   handleInteract() {
@@ -679,6 +763,11 @@ class GameEngine {
       return;
     }
     this.sound.unlock();
+    if (this.currentLevel === 3) {
+      this._showActionFeedback('Chamber puzzles arrive in the next phase — explore the route to the Sky-Whale Heart!');
+      this._syncLevelThreeUI();
+      return;
+    }
     if (this.currentLevel === 2) {
       const outcome = this.level2.tryInteract(this.player);
       if (outcome.handled && outcome.kind === 'siphon' && outcome.toggled) {
@@ -693,7 +782,9 @@ class GameEngine {
         this.sound.playSiphonToggle(outcome.result.active);
       }
     }
-    if (this.currentLevel === 2) {
+    if (this.currentLevel === 3) {
+      this._syncLevelThreeUI();
+    } else if (this.currentLevel === 2) {
       this._syncLevelTwoUI();
     } else {
       this._syncInteractionUI();
@@ -734,7 +825,9 @@ class GameEngine {
       this.closeInstructions();
     }
 
-    if (this.currentLevel === 2) {
+    if (this.currentLevel === 3) {
+      this._syncLevelThreeUI();
+    } else if (this.currentLevel === 2) {
       this._syncLevelTwoUI();
     } else {
       this._syncInteractionUI();
@@ -791,7 +884,9 @@ class GameEngine {
       this.player.isGrounded = false;
       this.player.groundedPlatformId = null;
     }
-    if (this.currentLevel === 2) {
+    if (this.currentLevel === 3) {
+      this._syncLevelThreeUI();
+    } else if (this.currentLevel === 2) {
       this._syncLevelTwoUI();
     } else {
       this._syncInteractionUI();
@@ -817,6 +912,72 @@ class GameEngine {
       this.ui.objectiveFeedback.textContent = message || `✓ Step ${stepNumber} complete!`;
       this.ui.objectiveFeedback.hidden = false;
       this._objectiveFeedbackTimer = 2.8;
+    }
+
+    this._syncObjectiveHUD();
+  }
+
+  _syncLevelThreeUI() {
+    const exploredCount = this.completedSteps.filter(Boolean).length;
+    const progressPct = Math.round((exploredCount / 5) * 100);
+    const statusText = `${exploredCount} / 5 DECKS`;
+
+    if (this.ui.waterMeterLabel) {
+      this.ui.waterMeterLabel.textContent = 'CHAMBER';
+    }
+    if (this.ui.waterLevelIndicator) {
+      this.ui.waterLevelIndicator.dataset.full = String(exploredCount === 5);
+    }
+    if (this.ui.waterLevelBar) {
+      this.ui.waterLevelBar.style.width = `${progressPct}%`;
+    }
+    if (this.ui.waterLevelValue) {
+      this.ui.waterLevelValue.textContent = statusText;
+    }
+    if (this.ui.siphonStatusPill) {
+      this.ui.siphonStatusPill.dataset.active = 'true';
+      this.ui.siphonStatusPill.dataset.full = String(exploredCount === 5);
+      this.ui.siphonStatusPill.textContent = exploredCount === 5 ? 'HEART SANCTUM REACHED' : 'HEART CHAMBER';
+    }
+
+    if (this.ui.touchInteractBtn) {
+      this.ui.touchInteractBtn.classList.toggle('is-in-range', false);
+      this.ui.touchInteractBtn.classList.toggle('is-active', false);
+    }
+
+    if (this._lastLives !== this.lives) {
+      if (this.ui.livesHearts) {
+        this.ui.livesHearts.textContent = '♥'.repeat(this.lives) + '♡'.repeat(this.maxLives - this.lives);
+      }
+      if (this.ui.livesValue) {
+        this.ui.livesValue.textContent = String(this.lives);
+      }
+      this._lastLives = this.lives;
+    }
+    if (this.ui.livesIndicator) {
+      this.ui.livesIndicator.dataset.damaged = String(this._damageFlashTimer > 0);
+    }
+
+    const timerText = this._formatTimer(this.timeRemaining);
+    if (this._lastTimerText !== timerText) {
+      if (this.ui.timerValue) {
+        this.ui.timerValue.textContent = timerText;
+      }
+      if (this.ui.timerIndicator) {
+        this.ui.timerIndicator.dataset.urgent = String(this.timeRemaining <= 20);
+      }
+      this._lastTimerText = timerText;
+    }
+
+    let hintText = 'Explore the Sky-Whale Heart chamber — leap across floating decks to the Heart Sanctum (trials next phase).';
+    if (this._actionFeedbackTimer > 0 && this._actionFeedbackText) {
+      hintText = this._actionFeedbackText;
+    } else if (this._heartSanctumNotified) {
+      hintText = 'Sky-Whale Heart Sanctum reached! Heart puzzles & final challenge arrive in the next phase.';
+    }
+    if (this.ui.gameplayHintText && this._lastHintText !== hintText) {
+      this.ui.gameplayHintText.textContent = hintText;
+      this._lastHintText = hintText;
     }
 
     this._syncObjectiveHUD();
@@ -991,6 +1152,72 @@ class GameEngine {
     this._syncObjectiveHUD();
   }
 
+  _syncLevelThreeUI() {
+    const exploredCount = this.completedSteps.filter(Boolean).length;
+    const progressPct = Math.round((exploredCount / 5) * 100);
+    const statusText = `${exploredCount} / 5 DECKS`;
+
+    if (this.ui.waterMeterLabel) {
+      this.ui.waterMeterLabel.textContent = 'CHAMBER';
+    }
+    if (this.ui.waterLevelIndicator) {
+      this.ui.waterLevelIndicator.dataset.full = String(exploredCount === 5);
+    }
+    if (this.ui.waterLevelBar) {
+      this.ui.waterLevelBar.style.width = `${progressPct}%`;
+    }
+    if (this.ui.waterLevelValue) {
+      this.ui.waterLevelValue.textContent = statusText;
+    }
+    if (this.ui.siphonStatusPill) {
+      this.ui.siphonStatusPill.dataset.active = 'true';
+      this.ui.siphonStatusPill.dataset.full = String(exploredCount === 5);
+      this.ui.siphonStatusPill.textContent = exploredCount === 5 ? 'HEART SANCTUM REACHED' : 'HEART CHAMBER';
+    }
+
+    if (this.ui.touchInteractBtn) {
+      this.ui.touchInteractBtn.classList.toggle('is-in-range', false);
+      this.ui.touchInteractBtn.classList.toggle('is-active', false);
+    }
+
+    if (this._lastLives !== this.lives) {
+      if (this.ui.livesHearts) {
+        this.ui.livesHearts.textContent = '♥'.repeat(this.lives) + '♡'.repeat(this.maxLives - this.lives);
+      }
+      if (this.ui.livesValue) {
+        this.ui.livesValue.textContent = String(this.lives);
+      }
+      this._lastLives = this.lives;
+    }
+    if (this.ui.livesIndicator) {
+      this.ui.livesIndicator.dataset.damaged = String(this._damageFlashTimer > 0);
+    }
+
+    const timerText = this._formatTimer(this.timeRemaining);
+    if (this._lastTimerText !== timerText) {
+      if (this.ui.timerValue) {
+        this.ui.timerValue.textContent = timerText;
+      }
+      if (this.ui.timerIndicator) {
+        this.ui.timerIndicator.dataset.urgent = String(this.timeRemaining <= 20);
+      }
+      this._lastTimerText = timerText;
+    }
+
+    let hintText = 'Explore the Sky-Whale Heart chamber — leap across floating decks to the Heart Sanctum (trials next phase).';
+    if (this._actionFeedbackTimer > 0 && this._actionFeedbackText) {
+      hintText = this._actionFeedbackText;
+    } else if (this._heartSanctumNotified) {
+      hintText = 'Sky-Whale Heart Sanctum reached! Heart puzzles & final challenge arrive in the next phase.';
+    }
+    if (this.ui.gameplayHintText && this._lastHintText !== hintText) {
+      this.ui.gameplayHintText.textContent = hintText;
+      this._lastHintText = hintText;
+    }
+
+    this._syncObjectiveHUD();
+  }
+
   _computeLevelTwoHint(progress) {
     if (this._actionFeedbackTimer > 0 && this._actionFeedbackText) {
       return this._actionFeedbackText;
@@ -1093,6 +1320,72 @@ class GameEngine {
     this._syncObjectiveHUD();
   }
 
+  _syncLevelThreeUI() {
+    const exploredCount = this.completedSteps.filter(Boolean).length;
+    const progressPct = Math.round((exploredCount / 5) * 100);
+    const statusText = `${exploredCount} / 5 DECKS`;
+
+    if (this.ui.waterMeterLabel) {
+      this.ui.waterMeterLabel.textContent = 'CHAMBER';
+    }
+    if (this.ui.waterLevelIndicator) {
+      this.ui.waterLevelIndicator.dataset.full = String(exploredCount === 5);
+    }
+    if (this.ui.waterLevelBar) {
+      this.ui.waterLevelBar.style.width = `${progressPct}%`;
+    }
+    if (this.ui.waterLevelValue) {
+      this.ui.waterLevelValue.textContent = statusText;
+    }
+    if (this.ui.siphonStatusPill) {
+      this.ui.siphonStatusPill.dataset.active = 'true';
+      this.ui.siphonStatusPill.dataset.full = String(exploredCount === 5);
+      this.ui.siphonStatusPill.textContent = exploredCount === 5 ? 'HEART SANCTUM REACHED' : 'HEART CHAMBER';
+    }
+
+    if (this.ui.touchInteractBtn) {
+      this.ui.touchInteractBtn.classList.toggle('is-in-range', false);
+      this.ui.touchInteractBtn.classList.toggle('is-active', false);
+    }
+
+    if (this._lastLives !== this.lives) {
+      if (this.ui.livesHearts) {
+        this.ui.livesHearts.textContent = '♥'.repeat(this.lives) + '♡'.repeat(this.maxLives - this.lives);
+      }
+      if (this.ui.livesValue) {
+        this.ui.livesValue.textContent = String(this.lives);
+      }
+      this._lastLives = this.lives;
+    }
+    if (this.ui.livesIndicator) {
+      this.ui.livesIndicator.dataset.damaged = String(this._damageFlashTimer > 0);
+    }
+
+    const timerText = this._formatTimer(this.timeRemaining);
+    if (this._lastTimerText !== timerText) {
+      if (this.ui.timerValue) {
+        this.ui.timerValue.textContent = timerText;
+      }
+      if (this.ui.timerIndicator) {
+        this.ui.timerIndicator.dataset.urgent = String(this.timeRemaining <= 20);
+      }
+      this._lastTimerText = timerText;
+    }
+
+    let hintText = 'Explore the Sky-Whale Heart chamber — leap across floating decks to the Heart Sanctum (trials next phase).';
+    if (this._actionFeedbackTimer > 0 && this._actionFeedbackText) {
+      hintText = this._actionFeedbackText;
+    } else if (this._heartSanctumNotified) {
+      hintText = 'Sky-Whale Heart Sanctum reached! Heart puzzles & final challenge arrive in the next phase.';
+    }
+    if (this.ui.gameplayHintText && this._lastHintText !== hintText) {
+      this.ui.gameplayHintText.textContent = hintText;
+      this._lastHintText = hintText;
+    }
+
+    this._syncObjectiveHUD();
+  }
+
   /**
    * Transition from Title Screen into Level 1 Introduction card.
    */
@@ -1131,7 +1424,9 @@ class GameEngine {
     this.sound.unlock();
     this._setModalOpen(this.ui.levelFailedPanel, false);
     this._setModalOpen(this.ui.levelCompletePanel, false);
-    if (this.currentLevel === 2) {
+    if (this.currentLevel === 3) {
+      this.resetLevelThree();
+    } else if (this.currentLevel === 2) {
       this.resetLevelTwo();
     } else {
       this.resetLevelOne();
@@ -1273,11 +1568,8 @@ class GameEngine {
         return;
       }
       this.sound.playGateOpen();
-      if (this.ui.continueNotice) {
-        this.ui.continueNotice.textContent =
-          'Level 3 is unlocked on the Title Menu! Level 3 gameplay arrives in the next phase — replay Level 2 or return to the Title Menu.';
-        this.ui.continueNotice.hidden = false;
-      }
+      this._setModalOpen(this.ui.levelCompletePanel, false);
+      this.startLevelThree();
     }
   }
 
@@ -1310,26 +1602,31 @@ class GameEngine {
   }
 
   /**
-   * Guard Level 3 access until Level 2 is completed. Level 3 gameplay arrives in the next phase.
-   * @returns {boolean} Always false while Level 3 gameplay is not yet implemented.
+   * Open Level 3 – The Sky-Whale Heart only after Level 2 is completed; otherwise remain locked.
+   * @returns {boolean} True if Level 3 was entered.
    */
   startLevelThree() {
     if (!this.level3Unlocked) {
       this.sound.playError();
       if (this.ui.levelLockNotice) {
-        this.ui.levelLockNotice.textContent = 'Complete Level 2 – The Snapping Winches to unlock Level 3.';
+        this.ui.levelLockNotice.textContent = 'Complete Level 2 – The Snapping Winches to unlock Level 3 – The Sky-Whale Heart.';
         this.ui.levelLockNotice.hidden = false;
       }
       return false;
     }
 
-    this.sound.playGateOpen();
+    this.sound.unlock();
+    this.closeInstructions();
     if (this.ui.levelLockNotice) {
-      this.ui.levelLockNotice.textContent =
-        'Level 3 is unlocked! Level 3 gameplay will be implemented in the next phase.';
-      this.ui.levelLockNotice.hidden = false;
+      this.ui.levelLockNotice.hidden = true;
     }
-    return false;
+    this.resetLevelThree();
+    this.levelStatus = 'intro';
+    this.setScene('gameplay');
+    this._setModalOpen(this.ui.levelFailedPanel, false);
+    this._setModalOpen(this.ui.levelCompletePanel, false);
+    this._setModalOpen(this.ui.levelIntroPanel, true);
+    return true;
   }
 
   /**
@@ -1551,11 +1848,13 @@ class GameEngine {
     const ny = ((event.clientY - rect.top) / rect.height) * 2 - 1;
     this.skyEnvironment.setPointerOffset(nx, ny);
     this.level2Env.setPointerOffset(nx, ny);
+    this.level3Env.setPointerOffset(nx, ny);
   }
 
   _handlePointerLeave() {
     this.skyEnvironment.setPointerOffset(0, 0);
     this.level2Env.setPointerOffset(0, 0);
+    this.level3Env.setPointerOffset(0, 0);
   }
 
   /**
@@ -1583,6 +1882,54 @@ class GameEngine {
    */
   update(dt) {
     this.elapsedTime += dt;
+
+    if (this.scene === 'gameplay' && this.currentLevel === 3) {
+      this.level3Env.update(dt, this.elapsedTime);
+      const l3Platforms = this.level3Env.getPlatforms(this.elapsedTime);
+
+      if (this.levelStatus === 'playing' && !this.isInstructionsOpen) {
+        this.timeRemaining = Math.max(0, this.timeRemaining - dt);
+        if (this.timeRemaining <= 0) {
+          this.failLevel('Time expired! The Clepsydra sands ran dry.');
+        }
+
+        this.player.update(dt, l3Platforms, this.virtualWidth, this.virtualHeight);
+
+        const gId = this.player.groundedPlatformId;
+        if (this.player.isGrounded && gId) {
+          if (gId === 'l3-lower-valve-deck' || gId === 'l3-mid-artery-west') {
+            this.completeObjectiveStep(1, '✓ Chamber Valve Deck reached!');
+          } else if (gId === 'l3-upper-vessel-loft') {
+            this.completeObjectiveStep(2, '✓ Suspended Vessels loft reached!');
+          } else if (gId === 'l3-core-crucible') {
+            this.completeObjectiveStep(3, '✓ Core Crucible surveyed!');
+          } else if (gId === 'l3-polarity-approach') {
+            this.completeObjectiveStep(4, '✓ Polarity Conduit approach crossed!');
+          } else if (gId === 'l3-heart-sanctum' && !this._heartSanctumNotified) {
+            this._heartSanctumNotified = true;
+            this.sound.playGateOpen();
+            this.completeObjectiveStep(5, '✓ Sky-Whale Heart Sanctum reached (trials next phase)!');
+            this._showActionFeedback('Sky-Whale Heart Sanctum reached! Heart puzzles & finale arrive in the next phase.');
+          }
+        }
+      }
+
+      if (this._objectiveFeedbackTimer > 0) {
+        this._objectiveFeedbackTimer = Math.max(0, this._objectiveFeedbackTimer - dt);
+        if (this._objectiveFeedbackTimer === 0 && this.ui.objectiveFeedback) {
+          this.ui.objectiveFeedback.hidden = true;
+        }
+      }
+      if (this._actionFeedbackTimer > 0) {
+        this._actionFeedbackTimer = Math.max(0, this._actionFeedbackTimer - dt);
+      }
+      if (this._damageFlashTimer > 0) {
+        this._damageFlashTimer = Math.max(0, this._damageFlashTimer - dt);
+      }
+
+      this._syncLevelThreeUI();
+      return;
+    }
 
     if (this.scene === 'gameplay' && this.currentLevel === 2) {
       this.level2Env.update(dt, this.elapsedTime);
@@ -1676,7 +2023,7 @@ class GameEngine {
 
     let offsetX = (width - scaledWidth) * 0.5;
     if (this.scene === 'gameplay' && scaledWidth > width + 1) {
-      const minFocusX = this.currentLevel === 2 ? 195 : 225;
+      const minFocusX = this.currentLevel >= 2 ? 195 : 225;
       const focusX = Math.max(minFocusX, this.player.x + 20);
       offsetX = Math.max(minOffsetX, Math.min(0, width * 0.5 - focusX * scale));
     }
@@ -1686,7 +2033,10 @@ class GameEngine {
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
 
-    if (this.scene === 'gameplay' && this.currentLevel === 2) {
+    if (this.scene === 'gameplay' && this.currentLevel === 3) {
+      this.level3Env.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
+      this.player.render(ctx);
+    } else if (this.scene === 'gameplay' && this.currentLevel === 2) {
       this.level2Env.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
       this.level2.render(ctx, this.player);
       this.player.render(ctx);
@@ -1825,6 +2175,7 @@ document.addEventListener('DOMContentLoaded', () => {
     level1: engine.level1,
     level2: engine.level2,
     level2Env: engine.level2Env,
+    level3Env: engine.level3Env,
     sound: engine.sound,
   };
 });
