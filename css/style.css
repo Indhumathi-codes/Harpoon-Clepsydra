@@ -167,6 +167,10 @@ body {
   gap: clamp(10px, 1.8vw, 18px);
 }
 
+.menu-btn[hidden] {
+  display: none !important;
+}
+
 .menu-btn {
   pointer-events: auto;
   position: relative;

@@ -4,7 +4,8 @@
  * HARPOON CLEPSYDRA
  * Level 2 – The Snapping Winches interactive multi-vessel water puzzle system:
  * 4 labelled Vessels (A, B, C, D), 4 connected Siphons (Intake + Transfer valves),
- * 2 puzzle-locked Gates (Upper Gate & Lower Gate), Exit Harpoon Arch, and next-object highlighting.
+ * 2 puzzle-locked Gates (Upper Gate & Lower Gate), interactive Opposite-Polarity Bridge (+ / −),
+ * Exit Harpoon Arch, and next-object highlighting.
  */
 class LevelTwo {
   /**
@@ -12,6 +13,7 @@ class LevelTwo {
    * @param {function(number): void} [callbacks.onTransferTick]
    * @param {function(string, number): void} [callbacks.onVesselMatched]
    * @param {function(string): void} [callbacks.onGateOpened]
+   * @param {function(): void} [callbacks.onBridgeBuilt]
    * @param {function(): void} [callbacks.onExitReached]
    * @param {function(string): void} [callbacks.onErrorFeedback]
    * @param {function(string): void} [callbacks.onActionFeedback]
@@ -61,6 +63,18 @@ class LevelTwo {
     this.isNearLowerGate = false;
     this.lowerGateFeedbackTimer = 0;
 
+    // Opposite-Polarity Bridge state (pair NEG − into socket opposite fixed POS + anchor)
+    this.carriedBlock = null; // null | 'pos' | 'neg'
+    this.socketBlock = null; // null | 'pos' | 'neg'
+    this.anchorPolarity = '+';
+    this.bridgeStable = false;
+    this.bridgeAnim = 0;
+    this.bridgeLockBurst = 0;
+    this.bridgeRepelTimer = 0;
+    this.polarityFeedbackTimer = 0;
+    this.polarityFeedbackMsg = '';
+    this.nearPolarityTarget = null; // 'posBlock' | 'negBlock' | 'bridgeSocket' | null
+
     this.exitTriggered = false;
     this.dripTimer = 0;
     this.transferAudioTimer = 0;
@@ -76,11 +90,16 @@ class LevelTwo {
       C: { x: 451, y: 485 },
       s3: { x: 497, y: 485 },
       upperGate: { x: 600, y: 420 },
-      s4: { x: 799, y: 395 },
-      D: { x: 866, y: 395 },
-      lowerGate: { x: 920, y: 515 },
-      exit: { x: 1187, y: 455 },
+      s4: { x: 758, y: 395 },
+      D: { x: 827, y: 395 },
+      lowerGate: { x: 885, y: 515 },
+      posBlock: { x: 919, y: 515 },
+      negBlock: { x: 951, y: 515 },
+      bridgeSocket: { x: 989, y: 515 },
+      anchorBlock: { x: 1163, y: 440 },
+      exit: { x: 1232, y: 440 },
     };
+    this.bridgeSpan = { left: 993, right: 1157, leftY: 515, rightY: 440 };
   }
 
   _makeVessel(id, subtitle, initialLevel, targetMatch, resetLevel) {
@@ -159,8 +178,8 @@ class LevelTwo {
     const aHasWater = vA.targetFillLevel >= 0.45 || vB.matched || vC.matched || vD.matched;
     const step1Done = aHasWater;
     const step2Done = this.upperGateUnlocked && this.lowerGateUnlocked;
-    const step3Done = this.upperGateOpen;
-    const step4Done = vD.matched && this.lowerGateOpen;
+    const step3Done = this.upperGateOpen && vD.matched;
+    const step4Done = this.lowerGateOpen && this.bridgeStable;
     const step5Done = this.exitTriggered;
 
     let highlightId = 's1';
@@ -199,6 +218,9 @@ class LevelTwo {
     } else if (!this.lowerGateOpen) {
       highlightId = 'lowerGate';
       focusVessel = 'C';
+    } else if (!this.bridgeStable) {
+      highlightId = this.carriedBlock === 'neg' ? 'bridgeSocket' : 'negBlock';
+      focusVessel = 'D';
     } else {
       highlightId = 'exit';
       focusVessel = 'D';
@@ -209,7 +231,7 @@ class LevelTwo {
       highlightId,
       focusVessel,
       anyActiveSiphon: this._getActiveSiphon(),
-      exitReady: this.upperGateOpen && this.lowerGateOpen && vD.matched,
+      exitReady: this.upperGateOpen && this.lowerGateOpen && vD.matched && this.bridgeStable,
     };
   }
 
@@ -232,11 +254,15 @@ class LevelTwo {
     const animEase = 1 - Math.exp(-dt * 9);
     this.upperGateAnim += ((this.upperGateOpen ? 1 : 0) - this.upperGateAnim) * animEase;
     this.lowerGateAnim += ((this.lowerGateOpen ? 1 : 0) - this.lowerGateAnim) * animEase;
+    this.bridgeAnim += ((this.bridgeStable ? 1 : 0) - this.bridgeAnim) * animEase;
 
     if (this.upperGateBurst > 0) this.upperGateBurst = Math.max(0, this.upperGateBurst - dt * 1.4);
     if (this.lowerGateBurst > 0) this.lowerGateBurst = Math.max(0, this.lowerGateBurst - dt * 1.4);
     if (this.upperGateFeedbackTimer > 0) this.upperGateFeedbackTimer = Math.max(0, this.upperGateFeedbackTimer - dt);
     if (this.lowerGateFeedbackTimer > 0) this.lowerGateFeedbackTimer = Math.max(0, this.lowerGateFeedbackTimer - dt);
+    if (this.bridgeLockBurst > 0) this.bridgeLockBurst = Math.max(0, this.bridgeLockBurst - dt * 1.3);
+    if (this.bridgeRepelTimer > 0) this.bridgeRepelTimer = Math.max(0, this.bridgeRepelTimer - dt);
+    if (this.polarityFeedbackTimer > 0) this.polarityFeedbackTimer = Math.max(0, this.polarityFeedbackTimer - dt);
 
     // Update proximity checks
     if (player) {
@@ -252,12 +278,15 @@ class LevelTwo {
       this.isNearLowerGate =
         Math.abs(player.x - this.pos.lowerGate.x) <= 68 &&
         Math.abs(player.y - this.pos.lowerGate.y) <= 76;
+
+      this.nearPolarityTarget = this._findNearestPolarityTarget(player);
     } else {
       for (const key of ['s1', 's2', 's3', 's4']) {
         this.siphons[key].isPlayerNear = false;
       }
       this.isNearUpperGate = false;
       this.isNearLowerGate = false;
+      this.nearPolarityTarget = null;
     }
 
     // Advance siphons & active transfers
@@ -294,7 +323,8 @@ class LevelTwo {
       !this.exitTriggered &&
       this.upperGateOpen &&
       this.lowerGateOpen &&
-      this.vessels.D.matched
+      this.vessels.D.matched &&
+      this.bridgeStable
     ) {
       const nearExit =
         Math.abs(player.x - this.pos.exit.x) <= 36 &&
@@ -306,6 +336,33 @@ class LevelTwo {
         }
       }
     }
+  }
+
+  /**
+   * Append the stabilized opposite-polarity sky bridge platform when paired.
+   * @param {Array} basePlatforms
+   * @returns {Array}
+   */
+  getActivePlatforms(basePlatforms) {
+    if (!this.bridgeStable) {
+      return basePlatforms;
+    }
+    const { left, right, leftY, rightY } = this.bridgeSpan;
+    const rampStart = left + 8;
+    const rampEnd = right - 4;
+    const span = Math.max(1, rampEnd - rampStart);
+    const bridgePlatform = {
+      id: 'l2-polarity-bridge',
+      anchorX: (left + right) * 0.5,
+      anchorY: leftY,
+      left: left - 18,
+      right: right + 18,
+      getSurfaceY: (worldX) => {
+        const t = Math.max(0, Math.min(1, (worldX - rampStart) / span));
+        return leftY + (rightY - leftY) * t;
+      },
+    };
+    return [...basePlatforms, bridgePlatform];
   }
 
   _syncPositions(l2Platforms) {
@@ -334,14 +391,26 @@ class LevelTwo {
       this.pos.upperGate = { x: uw.anchorX + 18, y: uw.anchorY };
     }
     if (ue) {
-      this.pos.s4 = { x: ue.left + 64, y: ue.anchorY };
-      this.pos.D = { x: ue.right - 64, y: ue.anchorY };
+      this.pos.s4 = { x: ue.left + 48, y: ue.anchorY };
+      this.pos.D = { x: ue.right - 48, y: ue.anchorY };
     }
     if (le) {
-      this.pos.lowerGate = { x: le.anchorX + 12, y: le.anchorY };
+      this.pos.lowerGate = { x: le.left + 100, y: le.anchorY };
+      this.pos.posBlock = { x: le.left + 134, y: le.anchorY };
+      this.pos.negBlock = { x: le.left + 166, y: le.anchorY };
+      this.pos.bridgeSocket = { x: le.right - 16, y: le.anchorY };
     }
     if (exit) {
-      this.pos.exit = { x: exit.right - 68, y: exit.anchorY };
+      this.pos.anchorBlock = { x: exit.left + 18, y: exit.anchorY };
+      this.pos.exit = { x: exit.right - 40, y: exit.anchorY };
+    }
+    if (le && exit) {
+      this.bridgeSpan = {
+        left: le.right - 2,
+        right: exit.left + 2,
+        leftY: le.anchorY,
+        rightY: exit.anchorY,
+      };
     }
   }
 
@@ -500,8 +569,48 @@ class LevelTwo {
     }
   }
 
+  _findNearestPolarityTarget(player) {
+    if (!player || this.bridgeStable || !this.lowerGateOpen) {
+      return null;
+    }
+    if (Math.abs(player.y - this.pos.bridgeSocket.y) > 74) {
+      return null;
+    }
+
+    const candidates = [];
+    const posInCradle = this.carriedBlock !== 'pos' && this.socketBlock !== 'pos';
+    const negInCradle = this.carriedBlock !== 'neg' && this.socketBlock !== 'neg';
+
+    if (posInCradle) {
+      const d = Math.abs(player.x - this.pos.posBlock.x);
+      if (d <= 26) candidates.push({ id: 'posBlock', dist: d });
+    } else if (this.carriedBlock === 'pos') {
+      const d = Math.abs(player.x - this.pos.posBlock.x);
+      if (d <= 22) candidates.push({ id: 'posBlock', dist: d + 8 });
+    }
+
+    if (negInCradle) {
+      const d = Math.abs(player.x - this.pos.negBlock.x);
+      if (d <= 28) candidates.push({ id: 'negBlock', dist: d });
+    } else if (this.carriedBlock === 'neg') {
+      const d = Math.abs(player.x - this.pos.negBlock.x);
+      if (d <= 22) candidates.push({ id: 'negBlock', dist: d + 8 });
+    }
+
+    if (this.carriedBlock !== null || this.socketBlock !== null) {
+      const d = Math.abs(player.x - this.pos.bridgeSocket.x);
+      if (d <= 36) {
+        candidates.push({ id: 'bridgeSocket', dist: this.carriedBlock !== null ? d - 6 : d });
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => a.dist - b.dist);
+    return candidates[0].id;
+  }
+
   /**
-   * Whether the player is within interaction range of any active Level 2 siphon or closed gate.
+   * Whether the player is within interaction range of any active Level 2 siphon, closed gate, or polarity object.
    */
   hasNearbyInteraction() {
     for (const key of ['s1', 's2', 's3', 's4']) {
@@ -509,12 +618,13 @@ class LevelTwo {
     }
     if (this.isNearUpperGate && !this.upperGateOpen) return true;
     if (this.isNearLowerGate && !this.lowerGateOpen) return true;
+    if (this.nearPolarityTarget !== null) return true;
     return false;
   }
 
   /**
-   * Interact with the closest nearby siphon or gate.
-   * @returns {{handled: boolean, kind: string, active?: boolean}}
+   * Interact with the closest nearby siphon, gate, or polarity block/socket.
+   * @returns {{handled: boolean, kind: string, active?: boolean, stable?: boolean, repelled?: boolean}}
    */
   tryInteract(player) {
     if (!player) return { handled: false, kind: 'none' };
@@ -531,6 +641,13 @@ class LevelTwo {
     if (this.isNearLowerGate && !this.lowerGateOpen) {
       candidates.push({ kind: 'lowerGate', dist: Math.abs(player.x - this.pos.lowerGate.x) });
     }
+    if (this.nearPolarityTarget !== null) {
+      candidates.push({
+        kind: 'polarity',
+        target: this.nearPolarityTarget,
+        dist: Math.abs(player.x - this.pos[this.nearPolarityTarget].x),
+      });
+    }
 
     if (candidates.length === 0) {
       return { handled: false, kind: 'none' };
@@ -545,7 +662,71 @@ class LevelTwo {
     if (chosen.kind === 'lowerGate') {
       return this._interactGate('lower');
     }
+    if (chosen.kind === 'polarity') {
+      return this._interactPolarity(chosen.target);
+    }
     return this._interactSiphon(chosen.key);
+  }
+
+  _interactPolarity(target) {
+    if (target === 'posBlock' || target === 'negBlock') {
+      const picked = target === 'posBlock' ? 'pos' : 'neg';
+      if (this.carriedBlock === picked) {
+        this.carriedBlock = null;
+        this.polarityFeedbackTimer = 1.6;
+        this.polarityFeedbackMsg = `Returned ${picked === 'pos' ? 'POS +' : 'NEG −'}`;
+        this._emitAction(`Placed ${picked === 'pos' ? 'POS +' : 'NEG −'} back in its cradle.`);
+        return { handled: true, kind: 'polarity', stable: false, repelled: false };
+      }
+      this.carriedBlock = picked;
+      this.polarityFeedbackTimer = 2.0;
+      this.polarityFeedbackMsg = picked === 'neg' ? 'CARRYING NEG − · PLACE IN SOCKET' : 'CARRYING POS +';
+      this._emitAction(
+        picked === 'neg'
+          ? `Picked up NEG (−)! Walk right to the Bridge Socket and ${this.actionHint} to pair (− ↔ +).`
+          : `Picked up POS (+). Place it in the Bridge Socket to test or grab NEG (−) instead.`
+      );
+      return { handled: true, kind: 'polarity', stable: false, repelled: false };
+    }
+
+    if (target === 'bridgeSocket') {
+      if (this.carriedBlock === null && this.socketBlock !== null) {
+        const removed = this.socketBlock;
+        this.socketBlock = null;
+        this.polarityFeedbackTimer = 1.8;
+        this.polarityFeedbackMsg = `REMOVED ${removed === 'pos' ? 'POS +' : 'NEG −'}`;
+        this._emitAction('Removed POS (+) from socket. Pick up NEG (−) to pair with POS (+)!');
+        return { handled: true, kind: 'polarity', stable: false, repelled: false };
+      }
+
+      if (this.carriedBlock !== null) {
+        const placed = this.carriedBlock;
+        this.socketBlock = placed;
+        this.carriedBlock = null;
+
+        if (placed === 'neg') {
+          this.bridgeStable = true;
+          this.bridgeLockBurst = 1;
+          this.bridgeRepelTimer = 0;
+          this.polarityFeedbackTimer = 2.6;
+          this.polarityFeedbackMsg = 'BRIDGE LOCKED (− ↔ +)';
+          if (typeof this.callbacks.onBridgeBuilt === 'function') {
+            this.callbacks.onBridgeBuilt();
+          }
+          return { handled: true, kind: 'polarity', stable: true, repelled: false };
+        }
+
+        // Incorrect same-polarity pairing (+ / +)
+        this.bridgeStable = false;
+        this.bridgeRepelTimer = 1.6;
+        this.polarityFeedbackTimer = 2.4;
+        this.polarityFeedbackMsg = 'REPELLED (+ / +) · SWAP TO −';
+        this._emitError('Repelled (+ / +)! Same polarities push apart — swap for NEG (−)!');
+        return { handled: true, kind: 'polarity', stable: false, repelled: true };
+      }
+    }
+
+    return { handled: false, kind: 'polarity', stable: this.bridgeStable, repelled: false };
   }
 
   _interactGate(which) {
@@ -732,9 +913,9 @@ class LevelTwo {
   }
 
   /**
-   * Render all Level 2 interactive vessels, siphons, transfer conduits, gates, exit, and objective beacon.
+   * Render all Level 2 interactive vessels, siphons, conduits, gates, polarity bridge, exit, and objective beacon.
    */
-  render(ctx) {
+  render(ctx, player) {
     this._renderTransferConduits(ctx);
     this._renderSiphonPump(ctx, 's1', this.pos.s1, 'A');
     this._renderSiphonPump(ctx, 's2', this.pos.s2, 'B');
@@ -774,6 +955,7 @@ class LevelTwo {
       this.lowerGateFeedbackTimer
     );
 
+    this._renderPolarityPuzzle(ctx, player);
     this._renderExitPortal(ctx);
     this._renderNextObjectiveHighlight(ctx);
   }
@@ -1202,9 +1384,263 @@ class LevelTwo {
     ctx.restore();
   }
 
+  _renderPolarityPuzzle(ctx, player) {
+    const { left, right, leftY, rightY } = this.bridgeSpan;
+    const span = right - left;
+    const isRepelling = this.socketBlock === 'pos' || this.bridgeRepelTimer > 0;
+    const shakeX = this.bridgeRepelTimer > 0 ? Math.sin(this.elapsedTime * 52) * 3.5 : 0;
+
+    // 1. Bridge planks (shattered/repelling until opposite polarities pair)
+    const plankCount = 7;
+    for (let i = 0; i < plankCount; i++) {
+      const t = (i + 0.5) / plankCount;
+      const targetX = left + span * t;
+      const targetY = leftY + (rightY - leftY) * t;
+      const targetAngle = Math.atan2(rightY - leftY, span);
+
+      const repelPush = isRepelling ? (i % 2 === 0 ? -10 : 12) : 0;
+      const brokenOffsetY = (i % 2 === 0 ? -32 : 30) + Math.sin(this.elapsedTime * 2.1 + i) * 5 + repelPush;
+      const brokenAngle = (i % 2 === 0 ? -0.34 : 0.3) + (isRepelling ? 0.14 : 0);
+
+      const px = targetX + shakeX * (1 - this.bridgeAnim);
+      const py = targetY + brokenOffsetY * (1 - this.bridgeAnim);
+      const angle = targetAngle + brokenAngle * (1 - this.bridgeAnim);
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(angle);
+      ctx.globalAlpha = 0.56 + this.bridgeAnim * 0.44;
+
+      const plankGrad = ctx.createLinearGradient(0, -2, 0, 8);
+      plankGrad.addColorStop(0, this.bridgeStable ? '#8a6346' : (isRepelling ? '#5e3138' : '#463a42'));
+      plankGrad.addColorStop(1, '#342420');
+      ctx.fillStyle = plankGrad;
+      ctx.beginPath();
+      ctx.roundRect(-14, 0, 28, 8, 2);
+      ctx.fill();
+
+      ctx.fillStyle = this.bridgeStable
+        ? 'rgba(148, 246, 255, 0.8)'
+        : (isRepelling ? 'rgba(255, 118, 96, 0.6)' : 'rgba(230, 195, 135, 0.35)');
+      ctx.fillRect(-11, 2, 22, 2);
+      ctx.restore();
+    }
+
+    // 2. Magnetic tether / repulsion arc across chasm
+    const sockX = this.pos.bridgeSocket.x;
+    const sockY = this.pos.bridgeSocket.y - 16;
+    const anchX = this.pos.anchorBlock.x;
+    const anchY = this.pos.anchorBlock.y - 16;
+
+    ctx.save();
+    if (this.bridgeStable) {
+      ctx.strokeStyle = 'rgba(136, 244, 255, 0.88)';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(sockX, sockY);
+      ctx.lineTo(anchX, anchY);
+      ctx.stroke();
+
+      const pulseT = (this.elapsedTime * 0.95) % 1;
+      ctx.fillStyle = '#e8feff';
+      ctx.beginPath();
+      ctx.arc(sockX + (anchX - sockX) * pulseT, sockY + (anchY - sockY) * pulseT, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isRepelling) {
+      // Jagged coral repulsion spark line
+      ctx.strokeStyle = 'rgba(255, 128, 102, 0.88)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sockX, sockY);
+      for (let s = 1; s <= 5; s++) {
+        const st = s / 6;
+        const jx = sockX + (anchX - sockX) * st;
+        const jy = sockY + (anchY - sockY) * st + Math.sin(this.elapsedTime * 36 + s * 2.1) * 9;
+        ctx.lineTo(jx, jy);
+      }
+      ctx.lineTo(anchX, anchY);
+      ctx.stroke();
+    } else {
+      ctx.setLineDash([5, 6]);
+      ctx.strokeStyle = 'rgba(230, 195, 135, 0.48)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(sockX, sockY);
+      ctx.lineTo(anchX, anchY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    ctx.restore();
+
+    if (this.bridgeLockBurst > 0) {
+      const p = 1 - this.bridgeLockBurst;
+      ctx.save();
+      ctx.strokeStyle = `rgba(156, 248, 255, ${(this.bridgeLockBurst * 0.88).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(sockX, sockY, 18 + p * 54, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (this.bridgeRepelTimer > 0) {
+      const p = 1 - this.bridgeRepelTimer / 1.6;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 126, 98, ${((this.bridgeRepelTimer / 1.6) * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(sockX, sockY, 16 + p * 42, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 3. Cradles, Blocks (+ and −), Bridge Socket, and Far-Side Anchor (+)
+    this._renderBlockCradle(ctx, this.pos.posBlock, '+');
+    this._renderBlockCradle(ctx, this.pos.negBlock, '-');
+
+    if (this.carriedBlock !== 'pos' && this.socketBlock !== 'pos') {
+      this._renderPolarityBlock(ctx, this.pos.posBlock.x, this.pos.posBlock.y, '+', this.nearPolarityTarget === 'posBlock');
+    }
+    if (this.carriedBlock !== 'neg' && this.socketBlock !== 'neg') {
+      this._renderPolarityBlock(ctx, this.pos.negBlock.x, this.pos.negBlock.y, '-', this.nearPolarityTarget === 'negBlock');
+    }
+
+    // Bridge Socket at edge of l2-lower-east
+    this._renderBridgeSocket(ctx, this.pos.bridgeSocket);
+    if (this.socketBlock !== null) {
+      this._renderPolarityBlock(
+        ctx,
+        this.pos.bridgeSocket.x,
+        this.pos.bridgeSocket.y,
+        this.socketBlock === 'pos' ? '+' : '-',
+        this.nearPolarityTarget === 'bridgeSocket'
+      );
+    }
+
+    // Far-side fixed POS (+) anchor on l2-exit-dock
+    this._renderPolarityBlock(ctx, this.pos.anchorBlock.x, this.pos.anchorBlock.y, '+', false);
+
+    // Carried block hovering cleanly above player
+    if (this.carriedBlock && player) {
+      const floatY = player.y - 80 + Math.sin(this.elapsedTime * 5) * 3;
+      this._renderPolarityBlock(ctx, player.x, floatY, this.carriedBlock === 'pos' ? '+' : '-', true);
+    }
+
+    // 4. Short visual instruction & live feedback above chasm / targeted block
+    const midX = (left + right) * 0.5;
+    const midY = (leftY + rightY) * 0.5;
+    if (this.nearPolarityTarget) {
+      const pPos = this.pos[this.nearPolarityTarget];
+      let prompt = '';
+      if (this.nearPolarityTarget === 'posBlock') {
+        prompt = this.carriedBlock === 'pos' ? `${this.actionHint} · Drop +` : `${this.actionHint} · Pick +`;
+      } else if (this.nearPolarityTarget === 'negBlock') {
+        prompt = this.carriedBlock === 'neg' ? `${this.actionHint} · Drop −` : `${this.actionHint} · Pick −`;
+      } else if (this.nearPolarityTarget === 'bridgeSocket') {
+        if (this.carriedBlock === 'neg') prompt = `${this.actionHint} · Pair − ↔ +`;
+        else if (this.carriedBlock === 'pos') prompt = `${this.actionHint} · Slot +`;
+        else prompt = `${this.actionHint} · Remove ${this.socketBlock === 'pos' ? '+' : '−'}`;
+      }
+      this._renderBadge(ctx, pPos.x, pPos.y - 52, prompt, '#ffe8aa', 'rgba(230, 195, 135, 0.92)');
+    }
+
+    if (this.bridgeStable) {
+      this._renderBadge(ctx, midX, midY - 46, 'BRIDGE ACTIVE (− ↔ +)', '#a8f8fd', 'rgba(128, 244, 250, 0.88)');
+    } else if (this.socketBlock === 'pos' || this.bridgeRepelTimer > 0) {
+      this._renderBadge(ctx, midX, midY - 56, 'REPELLED (+ / +) · NEED −', '#ffb8a6', 'rgba(255, 132, 110, 0.9)');
+    } else if (this.lowerGateOpen) {
+      this._renderBadge(ctx, midX, midY - 56, 'PAIR OPPOSITE (− ↔ +)', '#ffe4b0', 'rgba(230, 195, 135, 0.82)');
+    }
+  }
+
+  _renderBlockCradle(ctx, pos, polarity) {
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.fillStyle = '#2b3e52';
+    ctx.fillRect(-13, -4, 26, 4);
+    ctx.strokeStyle = polarity === '+' ? 'rgba(128, 238, 255, 0.35)' : 'rgba(255, 156, 136, 0.35)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(-12, -28, 24, 24);
+    ctx.restore();
+  }
+
+  _renderBridgeSocket(ctx, pos) {
+    const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 4);
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.fillStyle = '#364d63';
+    ctx.beginPath();
+    ctx.roundRect(-16, -6, 32, 6, 2);
+    ctx.fill();
+
+    if (this.socketBlock === null) {
+      ctx.strokeStyle = this.carriedBlock === 'neg'
+        ? `rgba(148, 248, 255, ${(0.5 + pulse * 0.45).toFixed(2)})`
+        : 'rgba(230, 195, 135, 0.65)';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.roundRect(-14, -30, 28, 28, 5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = 'rgba(255, 228, 166, 0.85)';
+      ctx.font = '800 13px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', 0, -16);
+      this._renderMicroTag(ctx, 0, 13, 'SOCKET', '#ffe4b0');
+    }
+    ctx.restore();
+  }
+
+  _renderPolarityBlock(ctx, x, y, polarity, highlighted) {
+    const isPlus = polarity === '+';
+    const pulse = 0.72 + 0.28 * Math.sin(this.elapsedTime * 3.5);
+
+    ctx.save();
+    ctx.translate(x, y - 16);
+
+    const glow = ctx.createRadialGradient(0, 0, 3, 0, 0, 24 * pulse);
+    glow.addColorStop(0, isPlus ? 'rgba(116, 238, 255, 0.62)' : 'rgba(255, 148, 122, 0.56)');
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(0, 0, 24 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (highlighted) {
+      ctx.strokeStyle = '#ffe89c';
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.roundRect(-17, -17, 34, 34, 7);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.fillStyle = isPlus ? '#0f5a86' : '#7a243d';
+    ctx.strokeStyle = isPlus ? '#8ef6ff' : '#ff9c88';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(-12, -12, 24, 24, 5);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isPlus ? '#e6feff' : '#ffe6de';
+    ctx.font = '800 17px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(isPlus ? '+' : '−', 0, 1);
+
+    this._renderMicroTag(ctx, 0, 22, isPlus ? 'POS +' : 'NEG −', isPlus ? '#8ef6ff' : '#ffb2a0');
+    ctx.restore();
+  }
+
   _renderExitPortal(ctx) {
     const { x, y } = this.pos.exit;
-    const ready = this.upperGateOpen && this.lowerGateOpen && this.vessels.D.matched;
+    const ready = this.upperGateOpen && this.lowerGateOpen && this.vessels.D.matched && this.bridgeStable;
     const pulse = 0.65 + 0.35 * Math.sin(this.elapsedTime * 3);
 
     ctx.save();
@@ -1278,7 +1714,9 @@ class LevelTwo {
 
     const bob = Math.sin(this.elapsedTime * 4.5) * 5;
     const pulse = 0.55 + 0.45 * Math.sin(this.elapsedTime * 4);
-    const beaconY = targetPos.y - (progress.highlightId === 'exit' || progress.highlightId.includes('Gate') ? 132 : 98) + bob;
+    const isTall = progress.highlightId === 'exit' || progress.highlightId.includes('Gate');
+    const isShort = progress.highlightId === 'negBlock' || progress.highlightId === 'bridgeSocket';
+    const beaconY = targetPos.y - (isTall ? 132 : (isShort ? 66 : 98)) + bob;
 
     ctx.save();
     // Soft luminous ground/object ring

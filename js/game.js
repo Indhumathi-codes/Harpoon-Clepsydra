@@ -61,8 +61,12 @@ class GameEngine {
         if (which === 'upper') {
           this._showActionFeedback('UPPER GATE opened! Jump right to SIPHON 4 (B → D).');
         } else {
-          this._showActionFeedback('LOWER GATE opened! Head to the EXIT Harpoon Arch.');
+          this._showActionFeedback('LOWER GATE opened! Pick up NEG (−) and pair it in the Bridge Socket.');
         }
+      },
+      onBridgeBuilt: () => {
+        this.sound.playBridgeLock();
+        this._showActionFeedback('Opposite polarities paired (− ↔ +)! Sky bridge stabilized.');
       },
       onExitReached: () => {
         this.completeLevel();
@@ -411,17 +415,17 @@ class GameEngine {
 
     if (isL2) {
       setText(this.ui.levelIntroKicker, 'LEVEL 2 · THE SNAPPING WINCHES');
-      setText(this.ui.levelIntroHeading, 'MULTI-VESSEL SIPHONS');
+      setText(this.ui.levelIntroHeading, 'SIPHONS & POLARITY BRIDGE');
       setHtml(
         this.ui.levelIntroMission,
-        'Fill <strong>VESSEL A</strong> via <strong>SIPHON 1</strong>, then transfer water across connected vessels ' +
-        '(<strong>A → B</strong>, <strong>B → C</strong>, and <strong>B → D</strong>). ' +
-        'Match <strong>B = 70%</strong> (UPPER GATE), <strong>C = 50%</strong> (LOWER GATE), and <strong>D = 40%</strong> to activate the EXIT.'
+        'Fill <strong>VESSEL A</strong> via <strong>SIPHON 1</strong>, transfer water across ' +
+        '<strong>A → B (70%)</strong>, <strong>B → C (50%)</strong>, and <strong>B → D (40%)</strong> to unlock both gates, ' +
+        'then pick up <strong>NEG (−)</strong> and slot it opposite <strong>POS (+)</strong> to build the exit bridge.'
       );
       setText(this.ui.levelIntroBadge1, 'A / D · Space · E');
-      setText(this.ui.levelIntroTip1, 'Press E (or INTERACT) near a siphon to start/pause transfer or vent an overshot vessel.');
+      setText(this.ui.levelIntroTip1, 'Press E / INTERACT to operate siphons, open gates, and pick up or place + / − polarity blocks.');
       setText(this.ui.levelIntroBadge2, '3 LIVES · 03:00');
-      setText(this.ui.levelIntroTip2, 'Watch the golden target bands on each glass vessel and follow the yellow arrow beacon!');
+      setText(this.ui.levelIntroTip2, 'Opposite polarities (− ↔ +) lock the sky bridge; matching polarities (+ / +) repel!');
       if (this.ui.beginLevelBtn) {
         const lbl = this.ui.beginLevelBtn.querySelector('.btn-label');
         if (lbl) lbl.textContent = 'BEGIN LEVEL 2';
@@ -436,10 +440,11 @@ class GameEngine {
       setText(this.ui.levelCompleteHeading, 'THE SNAPPING WINCHES COMPLETE');
       setText(
         this.ui.levelCompleteSummary,
-        'All Level 2 water puzzles completed! You transferred water across Vessels A–D, unlocked both Upper and Lower Gates, and reached the Harpoon Arch exit.'
+        'All Level 2 puzzles completed! You balanced Vessels A–D, unlocked both gates, paired the opposite-polarity bridge (− ↔ +), and reached the Harpoon Arch exit.'
       );
       if (this.ui.continueNextLevelBtn) {
         this.ui.continueNextLevelBtn.hidden = true;
+        this.ui.continueNextLevelBtn.style.display = 'none';
       }
       if (this.ui.continueNotice) {
         this.ui.continueNotice.textContent = 'Snapping winch hazards and Level 3 are coming in the next phase!';
@@ -476,6 +481,7 @@ class GameEngine {
       );
       if (this.ui.continueNextLevelBtn) {
         this.ui.continueNextLevelBtn.hidden = false;
+        this.ui.continueNextLevelBtn.style.display = '';
       }
       if (this.ui.continueNotice) {
         this.ui.continueNotice.hidden = true;
@@ -486,9 +492,9 @@ class GameEngine {
       ? [
           'Fill VESSEL A via SIPHON 1.',
           'Match VESSEL B (70%) & VESSEL C (50%).',
-          'Open the UPPER GATE on the winch catwalk.',
-          'Match VESSEL D (40%) & open LOWER GATE.',
-          'Reach the EXIT Harpoon Arch.',
+          'Open UPPER GATE & match VESSEL D (40%).',
+          'Open LOWER GATE & pair (− ↔ +) bridge.',
+          'Cross the bridge to the EXIT Arch.',
         ]
       : [
           'Find and operate the water siphon.',
@@ -927,9 +933,11 @@ class GameEngine {
       s2: `Step 2: ${hintKey} at SIPHON 2 (A → B) to bring VESSEL B to 70% (now ${this.level2.getVesselPercent('B')}%).`,
       s3: `Step 2: ${hintKey} at SIPHON 3 (B → C) to match VESSEL C at 50% (now ${this.level2.getVesselPercent('C')}%).`,
       upperGate: `Step 3: Climb to the upper catwalk and ${hintKey} to open UPPER GATE!`,
-      s4: `Step 4: ${hintKey} at SIPHON 4 (B → D) to match VESSEL D at 40% (now ${this.level2.getVesselPercent('D')}%).`,
+      s4: `Step 3: ${hintKey} at SIPHON 4 (B → D) to match VESSEL D at 40% (now ${this.level2.getVesselPercent('D')}%).`,
       lowerGate: `Step 4: Drop to the lower sluice dock and ${hintKey} to open LOWER GATE!`,
-      exit: 'Step 5: All vessels & gates balanced! Step into the EXIT Harpoon Arch!',
+      negBlock: `Step 4: Walk to the NEG (−) block and ${hintKey} to pick it up (opposite of +).`,
+      bridgeSocket: `Step 4: Walk right to the Bridge Socket and ${hintKey} to lock the sky bridge (− ↔ +)!`,
+      exit: 'Step 5: Cross the stabilized sky bridge into the EXIT Harpoon Arch!',
     };
     return map[progress.highlightId] || 'Balance Vessels A–D and open both gates to reach the EXIT.';
   }
@@ -1004,9 +1012,9 @@ class GameEngine {
 
     const stepMsgs = [
       '✓ Step 1 complete! Transfer water at SIPHON 2 & 3.',
-      '✓ Step 2 complete! Open the UPPER GATE.',
-      '✓ Step 3 complete! Fill VESSEL D at SIPHON 4.',
-      '✓ Step 4 complete! Reach the EXIT Harpoon Arch.',
+      '✓ Step 2 complete! Open UPPER GATE & match D (40%).',
+      '✓ Step 3 complete! Open LOWER GATE & pair (− ↔ +).',
+      '✓ Step 4 complete! Cross the sky bridge to EXIT.',
       '✓ Level 2 complete!',
     ];
     for (let i = 0; i < 4; i++) {
@@ -1105,7 +1113,8 @@ class GameEngine {
       const l2Done =
         this.level2.upperGateOpen &&
         this.level2.lowerGateOpen &&
-        this.level2.vessels.D.matched;
+        this.level2.vessels.D.matched &&
+        this.level2.bridgeStable;
       if (!l2Done) {
         return;
       }
@@ -1159,6 +1168,9 @@ class GameEngine {
    * Transition from Level 1 Success screen into Level 2 – The Snapping Winches.
    */
   handleContinueNextLevel() {
+    if (this.currentLevel !== 1) {
+      return;
+    }
     this.sound.playGateOpen();
     this._setModalOpen(this.ui.levelCompletePanel, false);
     this.startLevelTwo();
@@ -1452,7 +1464,8 @@ class GameEngine {
           this.failLevel('Time expired! The Clepsydra sands ran dry.');
         }
 
-        this.player.update(dt, l2Platforms, this.virtualWidth, this.virtualHeight);
+        const activePlatforms = this.level2.getActivePlatforms(l2Platforms);
+        this.player.update(dt, activePlatforms, this.virtualWidth, this.virtualHeight);
         this.level2.enforceGateBarriers(this.player);
         this.level2.update(dt, l2Platforms, this.player);
       } else {
@@ -1545,7 +1558,7 @@ class GameEngine {
 
     if (this.scene === 'gameplay' && this.currentLevel === 2) {
       this.level2Env.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);
-      this.level2.render(ctx);
+      this.level2.render(ctx, this.player);
       this.player.render(ctx);
     } else {
       this.skyEnvironment.render(ctx, virtualWidth, virtualHeight, this.elapsedTime);

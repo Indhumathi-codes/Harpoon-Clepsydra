@@ -346,7 +346,7 @@ class Player {
         this.ay = 0;
         this.isGrounded = true;
         this.groundedPlatformId = landedPlatform.id;
-        if (landedPlatform.id !== 'polarity-bridge') {
+        if (landedPlatform.id !== 'polarity-bridge' && landedPlatform.id !== 'l2-polarity-bridge') {
           this.lastSafePlatformId = landedPlatform.id;
         }
         this.lastPlatformAnchorX = landedPlatform.anchorX;

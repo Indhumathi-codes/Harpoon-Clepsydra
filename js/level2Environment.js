@@ -261,31 +261,31 @@ class LevelTwoEnvironment {
       },
       {
         id: 'l2-upper-east',
-        left: 735 + pMain.x,
-        right: 930 + pMain.x,
-        anchorX: 832 + pMain.x,
+        left: 710 + pMain.x,
+        right: 875 + pMain.x,
+        anchorX: 792 + pMain.x,
         anchorY: 395 + pMain.y + Math.sin(elapsedTime * 0.88 + 3.4) * 2.6,
       },
       {
         id: 'l2-lower-west',
-        left: 590 + pMain.x,
-        right: 765 + pMain.x,
-        anchorX: 678 + pMain.x,
+        left: 580 + pMain.x,
+        right: 745 + pMain.x,
+        anchorX: 662 + pMain.x,
         anchorY: 545 + pMain.y + Math.sin(elapsedTime * 0.76 + 2.8) * 3.0,
       },
       {
         id: 'l2-lower-east',
-        left: 830 + pMain.x,
-        right: 985 + pMain.x,
-        anchorX: 908 + pMain.x,
+        left: 785 + pMain.x,
+        right: 1005 + pMain.x,
+        anchorX: 895 + pMain.x,
         anchorY: 515 + pMain.y + Math.sin(elapsedTime * 0.84 + 4.1) * 2.8,
       },
       {
         id: 'l2-exit-dock',
-        left: 1035 + pEdge.x,
-        right: 1255 + pEdge.x,
-        anchorX: 1145 + pEdge.x,
-        anchorY: 455 + pEdge.y + Math.sin(elapsedTime * 0.68 + 5.0) * 3.0,
+        left: 1145 + pEdge.x,
+        right: 1272 + pEdge.x,
+        anchorX: 1208 + pEdge.x,
+        anchorY: 440 + pEdge.y + Math.sin(elapsedTime * 0.68 + 5.0) * 3.0,
       },
     ];
 
@@ -842,8 +842,8 @@ class LevelTwoEnvironment {
     ctx.quadraticCurveTo(hub.right - 8, uw.anchorY - 38, uw.left + 16, uw.anchorY - 18);
     ctx.moveTo(uw.right - 10, uw.anchorY - 18);
     ctx.quadraticCurveTo((uw.right + ue.left) * 0.5, uw.anchorY - 48, ue.left + 14, ue.anchorY - 18);
-    ctx.moveTo(ue.right - 10, ue.anchorY - 18);
-    ctx.quadraticCurveTo((ue.right + exit.left) * 0.5, ue.anchorY - 36, exit.left + 18, exit.anchorY - 22);
+    ctx.moveTo(ue.right - 22, ue.anchorY + 6);
+    ctx.quadraticCurveTo(ue.right + 4, (ue.anchorY + le.anchorY) * 0.5, le.left + 44, le.anchorY - 18);
     ctx.stroke();
 
     // Lower Route arcs (aqua-cyan)
@@ -853,8 +853,6 @@ class LevelTwoEnvironment {
     ctx.quadraticCurveTo((hub.right + lw.left) * 0.5, hub.anchorY - 18, lw.left + 16, lw.anchorY - 18);
     ctx.moveTo(lw.right - 10, lw.anchorY - 18);
     ctx.quadraticCurveTo((lw.right + le.left) * 0.5, lw.anchorY - 52, le.left + 16, le.anchorY - 18);
-    ctx.moveTo(le.right - 10, le.anchorY - 18);
-    ctx.quadraticCurveTo((le.right + exit.left) * 0.5, exit.anchorY - 38, exit.left + 14, exit.anchorY - 14);
     ctx.stroke();
 
     ctx.restore();
@@ -1169,9 +1167,9 @@ class LevelTwoEnvironment {
       deckBot: '#392820',
     });
 
-    this._renderLanternGlow(ctx, plat.left + 28, y - 28, 22, 'rgba(255, 206, 128, 0.85)', elapsedTime);
+    this._renderLanternGlow(ctx, plat.right - 16, y - 28, 20, 'rgba(255, 206, 128, 0.85)', elapsedTime);
     ctx.fillStyle = '#4e392d';
-    ctx.fillRect(plat.left + 26, y - 24, 4, 24);
+    ctx.fillRect(plat.right - 18, y - 24, 4, 24);
     ctx.restore();
   }
 
